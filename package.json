@@ -1,0 +1,26 @@
+{
+  "name": "dmf-motion-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "portraits": "node tools/portraits.mjs",
+    "start": "node server.mjs",
+    "test": "node tests/motion.mjs && node tests/roster.mjs && node tests/combat.mjs && node tests/netplay.mjs",
+    "test:preview": "node tests/preview.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "test:battle": "node tests/battle.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/noto-sans-kr": "^5.3.2",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "lucide": "^1.95.0",
+    "three": "^0.180.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "playwright": "^1.61.1",
+    "vite": "^7.3.8"
+  }
+}

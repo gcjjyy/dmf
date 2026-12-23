@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="theme-color" content="#f0f1f4">
+    <title>DMF Fighter Select · 캐릭터 미리보기</title>
+    <link rel="icon" href="/favicon.svg">
+  </head>
+  <body class="roster">
+    <header>
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 121 29" aria-label="DMF" role="img">
+          <g transform="translate(9 1) skewX(-17)" fill="currentColor">
+            <path fill="#ff461c" d="M0 0h6v27H0zM9 0h6v27H9zM18 0h6v27h-6z"/>
+            <path fill-rule="evenodd" d="M28 0h21l6 5v17l-6 5H28zm9 7v13h7l2-2V9l-2-2z"/>
+            <path d="M58 0h10l6 13 6-13h10v27h-8V13l-5.4 11h-5.2L66 13v14h-8z M93 0h23v7h-14v4h12v6.5h-12V27h-9z"/>
+          </g>
+        </svg>
+        <span>FIGHTER SELECT</span>
+      </div>
+      <div class="status"><i></i><span id="fps">60 FPS</span></div>
+      <button id="compare" aria-pressed="false" title="전원 비교 (V)"><i data-icon="Grid2X2"></i><span>전원 비교</span></button>
+      <a class="page-link" id="lab" href="/"><i data-icon="Activity"></i>모션 랩<i data-icon="ArrowUpRight"></i></a>
+      <a class="page-link" id="battle" href="/battle.html?fighter=1"><i data-icon="Swords"></i>대전하기</a>
+    </header>
+    <main>
+      <section id="viewer" aria-label="캐릭터 미리보기">
+        <canvas id="scene" aria-label="3D 모델. 드래그로 회전하고 휠이나 두 손가락으로 확대할 수 있습니다."></canvas>
+        <div id="lineup" role="group" aria-label="전원 비교" hidden></div>
+        <div class="caption" aria-live="polite">
+          <div class="kicker">FIGHTER <span id="number">01</span></div>
+          <h1 id="name"></h1>
+          <p id="style"></p>
+          <p id="technique" hidden></p>
+        </div>
+        <div class="cameras">
+          <button id="closeup" aria-pressed="false" title="얼굴 확대 (C)" aria-label="얼굴 확대"><i data-icon="ScanFace"></i></button>
+          <button id="reset" title="시점 초기화 (R)" aria-label="시점 초기화"><i data-icon="RotateCcw"></i></button>
+          <button id="expand" title="화면 확장 (F)" aria-label="화면 확장" aria-pressed="false"><i data-icon="Maximize"></i></button>
+        </div>
+        <button id="previous" class="step" title="이전 캐릭터 (←)" aria-label="이전 캐릭터"><i data-icon="ChevronLeft"></i></button>
+        <button id="next" class="step" title="다음 캐릭터 (→)" aria-label="다음 캐릭터"><i data-icon="ChevronRight"></i></button>
+        <button id="spin" aria-pressed="false" title="자동 회전 (A)"><i data-icon="Rotate3D"></i>자동 회전</button>
+        <span id="actionName" aria-live="polite"></span>
+        <div class="tip"><i data-icon="Orbit"></i>드래그 회전<b></b><i data-icon="Mouse"></i>휠 확대 · 축소</div>
+        <p id="error" hidden>3D 화면을 열 수 없습니다. 브라우저의 그래픽 가속을 켜고 페이지를 새로고침해 주세요.</p>
+      </section>
+      <aside>
+        <div class="roster-title">
+          <h2>캐릭터 선택</h2>
+          <span class="count">12</span>
+          <span class="key-tip"><kbd>←</kbd><kbd>→</kbd> 전환</span>
+        </div>
+        <div id="fighters" role="group" aria-label="캐릭터 선택"></div>
+      </aside>
+      <section class="clips" aria-label="동작 미리보기">
+        <button id="play" aria-label="일시 정지" title="일시 정지 (Space)"><i data-icon="Pause"></i></button>
+        <div id="actions" role="group" aria-label="동작 선택"></div>
+      </section>
+    </main>
+    <script type="module" src="/src/preview.js"></script>
+  </body>
+</html>

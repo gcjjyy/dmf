@@ -1,0 +1,14 @@
+[Unit]
+Description=DMF browser motion demo
+
+[Service]
+Type=exec
+WorkingDirectory=%h/dmf
+ExecStart=/usr/local/bin/node %h/dmf/server.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

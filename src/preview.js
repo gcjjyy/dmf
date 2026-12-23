@@ -1,0 +1,202 @@
+import './styles.css'
+import './preview.css'
+import {createElement,Activity,Grid2X2,ArrowUpRight,RotateCcw,Rotate3D,ScanFace,Maximize,Minimize,ChevronLeft,ChevronRight,Orbit,Mouse,Pause,Play,Check,Swords} from 'lucide'
+import {stage} from './stage'
+import {roster,fighterId} from './roster'
+import {movesFor,specialMove} from './motion'
+import {techniques} from './techniques'
+import {pictogram} from './icons'
+
+const portraits=import.meta.glob('./portraits/*.webp',{eager:true,import:'default'})
+const $=id=>document.getElementById(id)
+const symbols={Activity,Grid2X2,ArrowUpRight,RotateCcw,Rotate3D,ScanFace,Maximize,Minimize,ChevronLeft,ChevronRight,Orbit,Mouse,Pause,Play,Check,Swords}
+const icon=name=>createElement(symbols[name],{'aria-hidden':'true'})
+document.querySelectorAll('[data-icon]').forEach(el=>el.replaceWith(icon(el.dataset.icon)))
+const pad=n=>String(n).padStart(2,'0')
+const press=(id,value)=>$(id).setAttribute('aria-pressed',value)
+const toggleIcon=(id,symbol,label,key)=>{
+  const button=$(id)
+  button.replaceChildren(icon(symbol))
+  button.title=label+' ('+key+')'
+  button.setAttribute('aria-label',label)
+}
+
+const view={character:fighterId(location.href)||1,spin:false,close:false}
+const moves=[...movesFor(view.character),specialMove]
+let engine
+try {
+  engine=stage($('scene'),null,true,$('lineup'))
+} catch(err) {
+  $('error').hidden=false
+  console.error(err)
+}
+let move=moves[0], clock=0, playing=true
+function techniqueName(id){
+  const technique=techniques[id-1]
+  return move.id==='special'?technique.name:move.id==='guard'?technique.guard:''
+}
+function updateSelection(){
+  $('lab').href='/?fighter='+view.character+'&move='+move.id
+  $('battle').href='/battle.html?fighter='+view.character
+  const label=techniqueName(view.character)
+  $('technique').hidden=!label
+  $('technique').textContent=label
+  actions.at(-1).title='전용기 · '+techniques[view.character-1].name+' (0)'
+}
+const cards=roster.map(({id,name,color})=>{
+  const button=document.createElement('button')
+  button.style.setProperty('--tint',color)
+  button.setAttribute('aria-label',name)
+  const portrait=document.createElement('img')
+  portrait.alt=''
+  portrait.src=portraits['./portraits/'+id+'.webp']
+  portrait.draggable=false
+  const title=document.createElement('span')
+  title.textContent=name
+  const number=document.createElement('em')
+  number.textContent=pad(id)
+  number.setAttribute('aria-hidden','true')
+  button.append(portrait,title,number,icon('Check'))
+  button.onclick=()=>choose(id)
+  $('fighters').append(button)
+  return button
+})
+
+const lineup=roster.map(({id,name})=>{
+  const b=document.createElement('button')
+  b.innerHTML='<span><i>'+pad(id)+'</i>'+name+'</span><small></small>'
+  b.onclick=()=>{choose(id);compare(false)}
+  $('lineup').append(b)
+  return b
+})
+function compare(yes){
+  if(yes&&view.close)focusFace(false)
+  if(yes&&document.body.classList.contains('expanded'))$('expand').click()
+  if(yes)spin(false)
+  view.compare=yes
+  document.body.classList.toggle('comparing',yes)
+  $('lineup').hidden=!yes
+  press('compare',yes)
+  $('compare').querySelector('span').textContent=yes?'개별 보기':'전원 비교'
+  document.title=yes?'전원 비교 · DMF 캐릭터 미리보기':roster[view.character-1].name+' · DMF 캐릭터 미리보기'
+  const url=new URL(location.href)
+  if(yes)url.searchParams.set('compare','1')
+  else url.searchParams.delete('compare')
+  history.replaceState(null,'',url)
+}
+$('compare').onclick=()=>compare(!view.compare)
+
+function choose(id){
+  const entry=roster[id-1]
+  view.character=id
+  cards.forEach((b,i)=>b.setAttribute('aria-pressed',i+1===id))
+  lineup.forEach((b,i)=>b.setAttribute('aria-pressed',i+1===id))
+  $('number').textContent=pad(id)
+  $('name').textContent=entry.name
+  $('style').textContent=entry.style
+  if(!view.compare)document.title=entry.name+' · DMF 캐릭터 미리보기'
+  const url=new URL(location.href)
+  if(fighterId(url)!==id){
+    url.searchParams.set('fighter',id)
+    history.replaceState(null,'',url)
+  }
+  updateSelection()
+}
+function step(n){
+  choose(1+(view.character-1+n+cards.length)%cards.length)
+  if(view.compare)return
+  const b=cards[view.character-1]
+  if(document.activeElement.parentElement===$('fighters'))b.focus({preventScroll:true})
+  b.scrollIntoView({block:'nearest',inline:'nearest'})
+}
+const actions=moves.map(({id,name},i)=>{
+  const button=document.createElement('button')
+  if(id==='special')button.className='special'
+  button.innerHTML=pictogram(id)+'<span>'+name+'</span>'
+  button.title=name+' ('+(i+1)%10+')'
+  button.onclick=()=>select(i)
+  $('actions').append(button)
+  return button
+})
+function play(yes){
+  playing=yes
+  toggleIcon('play',playing?'Pause':'Play',playing?'일시 정지':'재생','Space')
+}
+function select(index){
+  move=moves[index]
+  $("actionName").textContent=move.name
+  $('lineup').classList.toggle('labeled',!!techniqueName(view.character))
+  lineup.forEach((button,i)=>button.querySelector('small').textContent=techniqueName(i+1))
+  clock=0
+  actions.forEach((b,i)=>b.setAttribute('aria-pressed',index===i))
+  actions[index].scrollIntoView({block:'nearest',inline:'nearest'})
+  if(view.close&&index!==0)focusFace(false)
+  play(true)
+  updateSelection()
+  const url=new URL(location.href)
+  if(index===0)url.searchParams.delete('move')
+  else url.searchParams.set('move',move.id)
+  history.replaceState(null,'',url)
+}
+function spin(yes){
+  view.spin=yes
+  press('spin',yes)
+}
+function focusFace(yes){
+  if(yes&&move!==moves[0])select(0)
+  view.close=yes
+  press('closeup',yes)
+  engine?.reset(yes)
+}
+$('play').onclick=()=>play(!playing)
+$('spin').onclick=()=>spin(!view.spin)
+$('scene').addEventListener('pointerdown',()=>spin(false))
+$('closeup').onclick=()=>focusFace(!view.close)
+$('reset').onclick=()=>{spin(false);focusFace(false)}
+$('expand').onclick=()=>{
+  const full=document.body.classList.toggle('expanded')
+  press('expand',full)
+  toggleIcon('expand',full?'Minimize':'Maximize',full?'화면 복귀':'화면 확장','F')
+}
+$('previous').onclick=()=>step(-1)
+$('next').onclick=()=>step(1)
+const keys={KeyV:"compare",ArrowRight:'next',ArrowLeft:'previous',KeyR:'reset',KeyC:'closeup',KeyF:'expand',KeyA:'spin',Space:'play'}
+document.addEventListener('click',event=>{
+  if(event.detail>0)event.target.closest('button')?.blur()
+})
+window.addEventListener('keydown',event=>{
+  if(event.ctrlKey||event.altKey||event.metaKey||event.repeat)return
+  const {code}=event
+  if(code==='Space'&&event.target.matches('button:focus-visible'))return
+  if(code==='Escape'&&view.compare)return compare(false)
+  if(code==='Escape'&&document.body.classList.contains('expanded'))$('expand').click()
+  if(view.compare&&['KeyF','KeyC','KeyA'].includes(code))compare(false)
+  if(keys[code]){
+    event.preventDefault()
+    $(keys[code]).click()
+  }
+  if(/^(Digit|Numpad)[1-9]$/.test(code))select(Number(code.at(-1))-1)
+  if(/^(Digit|Numpad)0$/.test(code))select(moves.length-1)
+})
+
+let last=0,from=0,ticks=0
+function animate(t){
+  if(!from)from=t
+  const elapsed=last?Math.min(t-last,160)/1000:0
+  last=t
+  if(playing)clock=(clock+60*elapsed)%move.frames
+  engine?.show(move,1+Math.floor(clock),view,elapsed)
+  ticks++
+  if(t-from>=1000){
+    $('fps').textContent=Math.min(60,Math.round(ticks*1000/(t-from)))+' FPS'
+    ticks=0
+    from=t
+  }
+  requestAnimationFrame(animate)
+}
+document.addEventListener('visibilitychange',()=>{last=from=ticks=0})
+choose(view.character)
+const initialMove=new URL(location.href).searchParams.get('move')
+select(Math.max(0,moves.findIndex(m=>m.id===initialMove)))
+if(new URL(location.href).searchParams.get('compare')==='1')compare(true)
+requestAnimationFrame(animate)
