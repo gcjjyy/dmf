@@ -5,6 +5,7 @@ import {physique,sculpt} from './physique.js'
 import * as first from './roster-a.js'
 import * as second from './roster-b.js'
 import * as third from './roster-c.js'
+import { alternate } from './alternate.js'
 
 const V = (x=0,y=0,z=0) => new T.Vector3(x,y,z)
 const standard={skin:0xc27a51, skinHi:0xc78156, shade:0xa75639, dark:0x693124, hair:0x19191f,
@@ -12,14 +13,14 @@ const standard={skin:0xc27a51, skinHi:0xc78156, shade:0xa75639, dark:0x693124, h
 const both=[-1,1], tau=Math.PI*2
 const mat=new T.MeshLambertMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide})
 // Each rigid part is built about its own joint. Bake the surfaces down to one draw per part.
-function part() {
+function part(swap) {
   const shapes=[]
   function put(g,color,x=0,y=0,z=0,ax=0,ay=0,az=0){
     if(g.index)g=g.toNonIndexed()
     g.deleteAttribute('uv')
     g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(ax,ay,az,'YZX')))
     g.translate(x,y,z)
-    const rgb=new T.Color(color), arr=[]
+    const rgb=new T.Color(swap?.[color]??color), arr=[]
     for(let i=0;i<g.attributes.position.count;i++) arr.push(rgb.r,rgb.g,rgb.b)
     g.setAttribute('color',new T.Float32BufferAttribute(arr,3))
     g.computeVertexNormals()
@@ -225,12 +226,13 @@ const baseParts={hip:hips,torso:makeTorso,head:makeHead,arm:bicep,fore:forearm,t
 const collections=[first,second,third]
 const meshes=new Map()
 
-function model(id){
-  if(meshes.has(id))return meshes.get(id)
+function model(id,alt=false){
+  const key=alt?-id:id
+  if(meshes.has(key))return meshes.get(key)
   const collection=collections[Math.floor((id-1)/4)]
   const colors={...standard,...collection?.palette(id)}
   function build(slot,s=0){
-    const b=part()
+    const b=part(alt?alternate[id]:null)
     if(!collection?.costume(id,slot,s,b))baseParts[slot](b,colors,s)
     return sculpt(b.end(),slot,id)
   }
@@ -238,12 +240,12 @@ function model(id){
   for(const s of both){
     for(const slot of ['arm','fore','thigh','calf','foot'])parts.push(build(slot,s))
   }
-  meshes.set(id,parts)
+  meshes.set(key,parts)
   return parts
 }
 
 export function fighter(scene,initial=0){
-  let current=initial
+  let current=initial,dressed=false
   const parts=model(current).map(g=>new T.Mesh(g,mat))
   const [hip,torso,head]=parts
   hip.name='hip';torso.name='torso';head.name='head'
@@ -295,15 +297,15 @@ export function fighter(scene,initial=0){
     box.scale.set(width,a.distanceTo(b)+width*.65,width)
   }
   return function update(p,limb,view){
-    const id=view.character ?? initial
-    if(current!==id){
-      const surfaces=model(id)
+    const id=view.character ?? initial,alt=!!view.alternate
+    if(current!==id||dressed!==alt){
+      const surfaces=model(id,alt)
       parts.forEach((mesh,i)=>mesh.geometry=surfaces[i])
-      current=id
+      current=id;dressed=alt
     }
     const q=physique(id)
     const root=V(...p.hip)
-    orient(hip,root,[p.hipTilt ?? 0,p.hipYaw,0])
+    orient(hip,root,[p.hipTilt ?? 0,p.hipYaw,p.hipPitch ?? 0])
     orient(torso,root,p.body)
     const neck=at(torso,0,.66*q.spine,0),chest=at(torso,0,.45*q.spine,0)
     orient(head,neck,p.head)

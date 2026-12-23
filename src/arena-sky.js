@@ -1,49 +1,52 @@
-// The skyline is built once per viewport. One pixel of the city panorama
-// represents 1/540 of the view's height. Offset the layers by camera travel.
-function gradient(c,y,h,palette){
+// The city behind the roof. It is painted once for all windows, one pixel for
+// each 1/540 of the view's height, and slides past in four layers.
+import { stage } from './arsenal.js'
+import { clamp, glow, picture } from './arena-paint.js'
+
+// The panes reach above the picture and below the far edge of the roof for a
+// camera that looks up at a jump, by 84 pixels at most. The roof hides the rest,
+// see arena-roof.js, but there is some city to be seen on either side of it.
+const above=52, below=572, roofline=377, hidden=408, street=372
+
+export function gradient(c,y,h,palette){
   const fade=c.createLinearGradient(0,y,0,y+h)
   for(const [at,color] of palette)fade.addColorStop(at,color)
   return fade
 }
-function rect(c,color,x,y,w,h){
+export function rect(c,color,x,y,w,h){
   c.fillStyle=color
   c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))
 }
-function line(c,color,size,x,y,u,v){
+export function line(c,color,size,x,y,u,v){
   c.strokeStyle=color;c.lineWidth=size
   c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()
-}
-function ellipse(c,color,x,y,rx,ry){
-  c.fillStyle=color
-  c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fill()
-}
-export function glow(c,x,y,r,color){
-  const g=c.createRadialGradient(x,y,0,x,y,r)
-  g.addColorStop(0,color);g.addColorStop(1,color.slice(0,7)+'00')
-  c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)
 }
 function random(seed){
   return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
 }
 
-function sky(c,r,width){
-  rect(c,gradient(c,0,360,[[0,'#302953'],[.22,'#724676'],[.47,'#e47383'],[.7,'#ffab73'],[.93,'#ffcd93'],[1,'#ec95a0']]),-width,0,width*2,420)
-  for(let i=0;i<120;i++){
+function heavens(c,r,width,p){
+  rect(c,p.sky[0][1],-width,-above,width*2,above)
+  rect(c,gradient(c,0,360,p.sky),-width,0,width*2,below)
+  for(let i=0;i<width*.15;i++){
     const x=(r()-.5)*width*2,y=r()*155
-    rect(c,'#ffe7d5a8',x,y,1,1)
-    if(r()<.08){rect(c,'#fff2db66',x-2,y,5,1);rect(c,'#fff2db66',x,y-2,1,5)}
+    rect(c,p.stars[0],x,y,1,1)
+    if(i%3===0)rect(c,p.stars[0],-x,y*.5-above,1,1)
+    if(r()<.08){rect(c,p.stars[1],x-2,y,5,1);rect(c,p.stars[1],x,y-2,1,5)}
   }
-  const sunY=227
-  glow(c,0,sunY,307,'#ffad59a1')
-  glow(c,0,sunY,114,'#ffe086b3')
-  const disc=gradient(c,153,142,[[0,'#fffcda'],[.55,'#ffe0a0'],[1,'#ff9767']])
+  const {y:sunY,r:size,halo,disc:shades,bands}=p.sun
+  glow(c,0,sunY,307,halo[0])
+  glow(c,0,sunY,114,halo[1])
+  const disc=gradient(c,sunY-size-9,size*2+12,shades)
   c.save()
-  c.beginPath();c.arc(0,sunY,65,0,Math.PI*2);c.clip()
-  rect(c,disc,-70,157,140,65)
-  for(let i=0;i<9;i++)rect(c,disc,-70,223+i*9,140,8-i*.72)
+  c.beginPath();c.arc(0,sunY,size,0,Math.PI*2);c.clip()
+  if(bands){
+    rect(c,disc,-size-5,sunY-70,size*2+10,65)
+    for(let i=0;i<9;i++)rect(c,disc,-size-5,sunY-4+i*9,size*2+10,8-i*.72)
+  }else rect(c,disc,-size,sunY-size,size*2,size*2)
   c.restore()
   // Long ribbons of cloud; stair-stepped undersides catch the last light.
-  for(let i=0;i<34;i++){
+  for(let i=0;i<width*.043;i++){
     const x=(r()-.5)*width*2,y=92+r()*183
     if(Math.abs(x)<120&&y>149)continue
     const len=35+r()*168
@@ -53,13 +56,14 @@ function sky(c,r,width){
       const bottom=y+Math.floor(r()*4)*2
       const thick=Math.ceil(r()*h)
       const span=len*(.08+.4*r())
-      rect(c,y<162?'#8f4c785e':'#dd737c73',sx,bottom-thick,span,thick)
-      rect(c,y<162?'#fa939467':'#ffca8d80',sx,bottom-1,span+4,1)
+      const [body,lit]=y<162?p.clouds.high:p.clouds.low
+      rect(c,body,sx,bottom-thick,span,thick)
+      rect(c,lit,sx,bottom-1,span+4,1)
     }
   }
-  for(let i=0;i<37;i++){
+  for(let i=0;i<width*.047;i++){
     const x=(r()-.5)*width*2,y=135+r()*136
-    rect(c,'#ffcca495',x,y,20+r()*82,r()*2+1)
+    rect(c,p.clouds.streak,x,y,20+r()*82,r()*2+1)
   }
   // Two ridgelines haze out towards the valley in the middle of the scene.
   for(let j=0;j<2;j++){
@@ -67,26 +71,26 @@ function sky(c,r,width){
     for(let x=-width;x<width;x+=4){
       y=y*.97+(r()-.5)*5
       const top=277+Math.sin(x/36+j*8)*11+Math.cos(x/88)*23+y+j*23
-      rect(c,j?'#af6589':'#cc778d',x,top,5,151)
+      rect(c,p.ridges[j],x,top,5,below-top)
     }
   }
 }
 
-function city(c,r,w,layer){
+function city(c,r,w,p,layer){
   const count=[20,15,10][layer]
-  const shade=['#994f78','#60446c','#302f55'][layer]
-  const face=['#c06a88','#8c5377','#504469'][layer]
-  const edge=['#f69c8e','#f79083','#c5758a'][layer]
-  const gas=['#ffcd98','#faa695','#a5afff','#fd838b','#f6879b']
+  const shade=p.shade[layer],face=p.face[layer],edge=p.edge[layer],gas=p.windows,[bright,dim]=p.glass
+  // The storeys below the roof line have dice of their own, so that they leave
+  // the skyline above as it is.
+  const cellar=random(911+layer)
   for(let x=-w;x<w;){
     const width=Math.round((12+r()*22)*(layer*.76+1))
     const side=Math.floor(width*(.12+r()*.29))
     const skyline=248+layer*49+37*Math.cos(x/80)
     const top=Math.round(skyline-18-r()*83)
     const front=x>0?x:x+width-side
-    rect(c,shade,x,top,width,409-top)
-    rect(c,face,front,top,side,409-top)
-    rect(c,edge,x>0?x:x+width-2,top,2,409-top)
+    rect(c,shade,x,top,width,below-top)
+    rect(c,face,front,top,side,below-top)
+    rect(c,edge,x>0?x:x+width-2,top,2,below-top)
     rect(c,edge,x,top,width,1)
     if(r()>.35){
       rect(c,shade,x+3,top-5,width/2,6)
@@ -95,34 +99,35 @@ function city(c,r,w,layer){
     if(r()>.44){
       const mast=top-10-Math.round(19*r())
       rect(c,shade,x+width*.36,mast,2,top-mast)
-      rect(c,'#ffb998',x+width*.36,mast,2,2)
+      rect(c,p.tip,x+width*.36,mast,2,2)
     }
     const span=x>0?x+side:x
     const cell=layer+3
     const cols=Math.floor((width-side-3)/cell)
+    const storey=(y,dice,sparse)=>{
+      const lit=dice()
+      if(lit>.94)rect(c,layer===2?'#181d3c83':p.lit,span+1,y,width-side-2,3)
+      for(let j=0;j<cols;j++){
+        if(dice()>sparse)continue
+        const color=gas[Math.floor(dice()*gas.length)]+(dice()>.4?bright:dim)
+        rect(c,color,span+3+j*cell,y,cell-2,layer===0?1:2)
+      }
+    }
     if(layer===2&&r()>.63){
-      for(let j=0;j<width-side-6;j+=5)rect(c,'#242747',span+3+j,top+2,2,397-top)
+      for(let j=0;j<width-side-6;j+=5)rect(c,'#242747',span+3+j,top+2,2,below-top)
       rect(c,gas[1],span+2,top+5,width-side-5,1)
     }else{
-      for(let y=top+5;y<397;y+=cell+2){
-        const lit=r()
-        if(lit>.94)rect(c,layer===2?'#181d3c83':'#ffd1985a',span+1,y,width-side-2,3)
-        for(let j=0;j<cols;j++){
-          if(r()>.35)continue
-          const color=gas[Math.floor(r()*gas.length)]+(r()>.4?'8e':'40')
-          rect(c,color,span+3+j*cell,y,cell-2,layer===0?1:2)
-        }
-      }
+      let y=top+5
+      for(;y<397;y+=cell+2)storey(y,r,.35)
+      if(layer)for(;y<below;y+=cell+2)storey(y,cellar,.35)
     }
     x+=Math.max(count,Math.round(width*(.68+r()*.6)))
   }
 }
 
-function tower(c,x){
-  c.save();c.translate(x,0)
-  const body='#554066',rim='#eb8283',lamp='#ffdda0'
+function tower(c,[body,stripe,rim,lamp]){
   rect(c,body,-1,98,2,99)
-  for(let i=0;i<5;i++)rect(c,i%2?'#97516b':body,-2,120+i*7,4,7)
+  for(let i=0;i<5;i++)rect(c,i%2?stripe:body,-2,120+i*7,4,7)
   rect(c,body,-3,153,6,15)
   for(let i=0;i<4;i++)rect(c,body,-4-i*3,166+i*3,8+i*6,4)
   rect(c,body,-17,178,34,13)
@@ -135,11 +140,10 @@ function tower(c,x){
   for(let i=0;i<3;i++)rect(c,body,-9+i*2,223+i*3,18-i*4,4)
   glow(c,0,98,8,'#ff3345e1')
   rect(c,'#fff1da',-1,97,3,3)
-  c.restore()
 }
 
-function billboard(c,x,y){
-  c.save();c.translate(x,y)
+function billboard(c,y){
+  c.save();c.translate(0,y)
   for(let i=-2;i<=2;i++){
     line(c,'#222445',3,i*31,0,i*31,87)
     if(i<2){
@@ -162,112 +166,78 @@ function billboard(c,x,y){
   c.restore()
 }
 
-export function horizon(aspect){
-  const layers=[]
-  const span=Math.ceil(270*aspect),width=span+185
-  const towerX=Math.max(132,Math.min(444,span*.73))
-  const lights=[]
-  function build(speed,draw){
-    const pane=document.createElement('canvas')
-    pane.width=width*2;pane.height=412
-    const c=pane.getContext('2d')
-    c.translate(width,0)
-    draw(c,random(247+speed),width)
-    layers.push({pane,speed})
+// Wide enough for a picture three times as wide as high, or for a wider one if
+// there is need. The size of the window does not matter otherwise, so what is
+// painted for the lobby also fits the match.
+export const breadth=aspect=>Math.max(3,Math.ceil(aspect))
+export function* horizon(aspect,p){
+  // The nearest pane moves by 32 pixels for every metre of the stage.
+  const width=270*aspect+Math.ceil(32*(stage.wall+1))+24
+  // Only what can be seen is kept. Browsers count the bytes of all pictures that
+  // go into an image, and stop to work them off when it gets too much.
+  const pane=(top,bottom,seed,draw)=>({top,sheet:picture(width*2,bottom-top,c=>{
+    c.translate(width,-top)
+    draw(c,random(seed),width,p)
+  })})
+  // Landmarks have a place in the window, not in the city.
+  const landmark=(w,h,x,y,at,draw)=>({x,y,at,sheet:picture(w,h,c=>{c.translate(-x,-y);draw(c)})})
+  const haze=c=>rect(c,gradient(c,215,below-215,p.haze),-width,215,width*2,below-215)
+  const nearest=(c,r,w)=>{
+    // Down in the streets there is nothing to be seen between the houses.
+    const dark=p.shade[2]
+    rect(c,gradient(c,316,roofline-316,[[0,dark+'00'],[1,dark]]),-w,316,w*2,roofline-316)
+    rect(c,dark,-w,roofline,w*2,below-roofline)
+    city(c,r,w,p,2)
+    haze(c)
   }
-  build(2,sky)
-  build(8,(c,r,w)=>{
-    city(c,r,w,0)
-    tower(c,towerX)
+  // Layers move with the camera by `speed` pixels per metre and by `tilt` of
+  // its rise.
+  const layers=[{speed:2,tilt:.35,far:pane(-above,hidden,249,heavens)}]
+  yield
+  const tall=landmark(40,260,-20,88,half=>clamp(half*.73,132,444),c=>tower(c,p.tower))
+  layers.push({speed:8,tilt:.45,far:pane(88,hidden,255,(c,r,w)=>city(c,r,w,p,0)),front:tall})
+  yield
+  layers.push({speed:18,tilt:.55,far:pane(128,hidden,265,(c,r,w)=>city(c,r,w,p,1))})
+  yield
+  const sign=landmark(160,130,-80,250,half=>-Math.min(half*.62,330),c=>{
+    billboard(c,282)
+    c.globalCompositeOperation='source-atop';haze(c);c.globalCompositeOperation='source-over'
   })
-  build(18,(c,r,w)=>city(c,r,w,1))
-  build(32,(c,r,w)=>{
-    city(c,r,w,2)
-    billboard(c,-Math.min(span*.78,493),282)
-    const night=gradient(c,215,193,[[0,'#2e285400'],[1,'#20264ca1']])
-    rect(c,night,-width,220,width*2,189)
-    for(let x=-width+12;x<width;x+=63)lights.push([x,344+r()*22])
-  })
-  return (c,mid,tick)=>{
-    c.save();c.imageSmoothingEnabled=false
-    for(const {pane,speed} of layers)c.drawImage(pane,-width-mid*speed,0)
-    c.fillStyle='#ffc793'
-    for(const [x,y] of lights){
-      if(Math.sin(tick*.07+x)>.62)continue
-      rect(c,'#ffb883',x-32*mid,y,2,2)
-    }
-    if(tick%82<39)glow(c,towerX-8*mid,98,12,'#ff5555ec')
-    c.restore()
-  }
-}
+  layers.push({speed:32,tilt:.70,far:pane(176,hidden,279,nearest),front:sign})
+  yield
+  layers[3].low=pane(street,below,279,nearest)
+  yield
+  const lights=[],dice=random(3)
+  for(let x=-width+12;x<width;x+=63)lights.push([x,344+dice()*22])
 
-// Project the deck below the railing to the same horizon as the fighters.
-// Painted stripes, tie-downs and the center ring all travel with the dolly.
-export function rooftop(c,width,mid,unit,tick){
-  const edge=377,w=width*.5
-  const X=(x,y)=>(x-mid)*unit*(y-187)/267
-  const step=unit*.71
-  // Floodlit edge, recessed cable runs and safety barrier.
-  rect(c,'#262645',-w,369,width,23)
-  rect(c,'#f58f86',-w,369,width,1)
-  for(let y=331;y<369;y+=18){
-    rect(c,'#29273f',-w,y,width,4)
-    rect(c,'#ac6e86',-w,y,width,1)
-  }
-  for(let i=-Math.ceil(w/step)-5;i<=Math.ceil(w/step)+5;i++){
-    const x=Math.round((i-mid)*step)
-    rect(c,'#252340',x-4,329,8,48)
-    rect(c,'#654468',x-4,329,2,48)
-    rect(c,'#201d39',x-6,328,12,5)
-    rect(c,'#382943',x-5,324,10,4)
-    const hue=i%4===0?'#ff694e':'#93c9ff'
-    glow(c,x,325,14,hue+'ae')
-    rect(c,hue,x-3,324,6,3)
-    rect(c,'#ffe7cd',x-2,324,4,1)
-    rect(c,'#484363',x+4,371,step-8,5)
-    rect(c,'#9398ce',x+10,373,step-20,2)
-    for(let j=-1;j<=1;j++)rect(c,'#393047',x+step*.5+j*4,372,2,3)
-  }
-  const face=gradient(c,edge,165,[[0,'#575279'],[.18,'#6c6a8a'],[.58,'#515275'],[1,'#353858']])
-  rect(c,face,-w,edge,width,168)
-  const light=c.createLinearGradient(-w,0,w,0)
-  for(const [t,s] of [[0,'#13183892'],[.22,'#2525481f'],[.5,'#ffab8b4d'],[.78,'#2525481f'],[1,'#13183892']])light.addColorStop(t,s)
-  rect(c,light,-w,edge,width,168)
-  for(const y of [387,411,440,478,527]){
-    rect(c,'#20214188',-w,y,width,1)
-    rect(c,'#f8b6be3d',-w,y+1,width,1)
-  }
-  for(let j=-Math.ceil(w/step)-5;j<=Math.ceil(w/step)+5;j++){
-    const x=j+.5
-    line(c,'#24264288',1.45,X(x,377),377,X(x,540),540)
-    line(c,'#dba2b534',1,X(x,377)+1,377,X(x,540)+1,540)
-    for(const y of [411,440,478,527]){
-      rect(c,'#2e2e4d',X(x,y)-2,y-1,5,2)
-      rect(c,'#f0c1d155',X(x,y)-2,y+1,5,1)
+  // `half` is half the width of the picture. Between `left` and `right` the roof
+  // hides everything below its far edge, on either side of it the nearest layer
+  // does. So nothing else needs to be painted there.
+  return (c,mid,pan,tick,half,[left,right])=>{
+    c.save();c.imageSmoothingEnabled=false
+    // The pieces meet at whole pixels of the screen, or the seam would show.
+    const {a:k,e,f}=c.getTransform()
+    const column=x=>(Math.round(x*k+e)-e)/k,row=y=>(Math.round(y*k+f)-f)/k
+    const from=column(-half-20),to=column(half+20),edge=row(roofline+3+pan),end=row(570)
+    for(const {speed,tilt,far,low,front} of layers){
+      const x=-width-mid*speed
+      // Safari draws nothing at all of a piece that reaches a hair beyond its
+      // sheet, on any side.
+      const piece=({sheet,top},x0,y0,x1,y1)=>{
+        const y=top+pan*tilt
+        x0=Math.max(x0,x);x1=Math.min(x1,x+sheet.width-.01)
+        y0=Math.max(y0,y);y1=Math.min(y1,y+sheet.height-.01)
+        if(x1>x0&&y1>y0)c.drawImage(sheet,x0-x,y0-y,x1-x0,y1-y0,x0,y0,x1-x0,y1-y0)
+      }
+      piece(far,from,row(Math.max(-20,far.top+pan*tilt)),to,edge)
+      if(low){piece(low,from,edge,column(left+3),end);piece(low,column(right-3),edge,to,end)}
+      if(front)c.drawImage(front.sheet,front.at(half)+front.x-mid*speed,front.y+pan*tilt)
     }
-  }
-  for(const y of [395,400,498,505])rect(c,'#fec7958c',-w,y,width,y===400||y===498?1.5:3)
-  for(let j=-Math.ceil(w*6/step)-17;j<=Math.ceil(w*6/step)+17;j++){
-    const x=j*.17
-    line(c,'#a595ad',1,X(x,509),509,X(x-.05,516),516)
-    if(j%5===0)line(c,'#e3c4bf',3,X(x,508),508,X(x-.05,521),521)
-  }
-  for(const [meters,stroke,alpha] of [[1.55,2,.5],[1.48,5,.44],[1.36,1,.58],[.51,2,.4]]){
-    c.strokeStyle='#ffdebe';c.globalAlpha=alpha;c.lineWidth=stroke
-    c.beginPath()
-    const radius=meters*unit
-    c.ellipse(-mid*unit,454,radius,radius*.176,0,0,Math.PI*2);c.stroke()
-  }
-  c.globalAlpha=1
-  for(let i=-1;i<=1;i++){
-    line(c,'#ffdec280',unit*.076,X(i*.124-.09,463),463,X(i*.124+.09,445),445)
-  }
-  for(const s of [-1,1]){
-    // Faint warm reflections on the outer lane.
-    const x=(.26*Math.sin(tick*.01)*.02+s)*w*.82
-    for(let i=0;i<9;i++){
-      const len=i*4+32
-      rect(c,'#ffac8940',x-len*.5+Math.sin(3*i)*15,380+i*2,len,1)
+    for(const [x,y] of lights){
+      const place=x-32*mid
+      if(Math.abs(place)<half&&Math.sin(tick*.07+x)<=.62)rect(c,p.blink,place,y+pan*.70,2,2)
     }
+    if(tick%82<39)glow(c,tall.at(half)-8*mid,98+pan*.45,12,'#ff5555ec')
+    c.restore()
   }
 }

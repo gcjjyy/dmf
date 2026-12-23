@@ -1,11 +1,15 @@
 import './battle.css'
 import {createElement, Users, LogOut, Volume2, VolumeX, Pause, Maximize, Minimize, Zap, Shield, Bot, Globe, ArrowRight, ArrowLeft, ArrowUp, ArrowDown} from 'lucide'
 import {arena} from './arena.js'
-import {bits,createMatch,cpuInput,stepMatch,cooldownFrames} from './combat.js'
+import {createMatch,stepMatch,cooldownFrames} from './combat.js'
+import {cpuInput} from './cpu.js'
+import {controls} from './controls.js'
+import {hud} from './hud.js'
+import {keypad} from './pad.js'
 import {connect} from './netplay.js'
 import {roster,fighterId} from './roster.js'
 import {techniques} from './techniques.js'
-import {soundOn,cue} from './impact.js'
+import {listen,soundOn,soundPanel,cue} from './impact.js'
 
 const $=id=>document.getElementById(id)
 const icons={Users,LogOut,Volume2,VolumeX,Pause,Maximize,Minimize,Zap,Shield,Bot,Globe,ArrowRight,ArrowLeft,ArrowUp,ArrowDown}
@@ -21,7 +25,7 @@ if(picks[0]===2)picks[1]=11
 const stage=arena($('arena'))
 const name=id=>roster[id-1].name
 let onlineRoom=!!room
-let online=onlineRoom,picker=0,difficulty=1,mode='lobby',sound=true,seat=0
+let online=onlineRoom,picker=0,difficulty=1,mode='lobby',sound=soundOn(),seat=0
 let match,net,paused=false,network=null,finished=false
 let last=0,remainder=0,lastSound=-1,shownPhase='',flashKey='',connectionAt=0
 const selectors=roster.map(({id,name,color})=>{
@@ -29,7 +33,7 @@ const selectors=roster.map(({id,name,color})=>{
   b.style.setProperty('--tone',color)
   b.setAttribute('aria-label',name)
   b.innerHTML='<img alt="" draggable="false" src="'+portrait(id)+'"><span>'+name+'</span><i></i>'
-  b.onclick=()=>{picks[picker]=id;updatePicker();cue('pick')}
+  b.onclick=()=>{picks[picker]=id;updatePicker()}
   $('choices').append(b)
   return b
 })
@@ -70,108 +74,17 @@ $('cpu').onclick=()=>{online=false;picker=0;updatePicker()}
 $('online').onclick=()=>{online=true;picker=0;updatePicker()}
 levels.forEach((b,i)=>b.onclick=()=>{difficulty=i;updatePicker()})
 
-const panels=[0,1].map(i=>{
-  const el=$('fighter'+i)
-  el.innerHTML='<div class="head"><img alt=""></div><section><div class="names"><em></em><b></b><div class="wins"><i></i><i></i></div></div><div class="hp"><i></i><b></b></div><div class="charge"><i></i><span></span></div></section>'
-  return {el,img:el.querySelector('img'),name:el.querySelector('.names b'),label:el.querySelector('em'),wins:el.querySelectorAll('.wins i'),bar:el.querySelector('.hp'),power:el.querySelector('.charge')}
-})
+const view=hud($('hud'))
 function updateHUD(s){
-  s.fighters.forEach((f,i)=>{
-    const h=panels[i]
-    if(h.id!==f.id){
-      h.id=f.id
-      h.img.src=portrait(f.id)
-      h.img.parentElement.style.background=roster[f.id-1].color
-      h.name.textContent=name(f.id)
-    }
-    const label=!online&&i===1?'CPU':i+1+'P'+(i===seat&&online?' · 나':'')
-    if(h.label.textContent!==label)h.label.textContent=label
-    h.wins.forEach((w,j)=>w.classList.toggle('won',f.wins>j))
-    h.bar.style.setProperty('--health',f.hp+'%')
-    h.bar.classList.toggle('danger',f.hp<=25)
-    h.bar.setAttribute('aria-label',name(f.id)+' 체력 '+f.hp)
-    h.power.style.setProperty('--charge',(1-f.cooldown/cooldownFrames)*100+'%')
-    h.power.classList.toggle('ready',!f.cooldown)
-    const title=techniques[f.id-1].name+(f.cooldown?' · '+Math.ceil(f.cooldown/60)+'초':'')
-    if(h.power.lastChild.textContent!==title)h.power.lastChild.textContent=title
-  })
-  const me=s.fighters[seat]
-  $('key-special').classList.toggle('empty',me.cooldown>0)
-  $('seconds').textContent=String(s.time).padStart(2,'0')
-  $('seconds').classList.toggle('danger',s.time<=10)
-  $('round').textContent='ROUND '+s.round
-  let top='',big=''
-  if(s.phase==='intro'){
-    top=s.timer>42?'FIRST TO TWO':''
-    big=s.timer>42?'ROUND '+s.round:'FIGHT!'
-  }else if(s.phase==='round'){
-    top=s.winner===-1?'':name(s.fighters[s.winner].id)+' 승리'
-    big=s.winner===-1?'DRAW':s.time?'K.O.':'TIME UP'
-  }
-  if(big!==shownPhase){
-    shownPhase=big
-    $('callout').hidden=!big
-    $('callout').firstElementChild.textContent=top
-    $('callout').lastElementChild.textContent=big
-    if(big==='FIGHT!')cue('start')
-  }
-  const actor=s.fighters.find(f=>f.move==='special'&&f.frame<24)
-  $('skillCue').hidden=!actor
-  if(actor){
-    $('skillCue').textContent=techniques[actor.id-1].name
-    $('skillCue').classList.toggle('opposite',actor.face===-1)
-  }
-  const moves=s.fighters.map(f=>f.move).join('|')
-  if(moves!==flashKey){
-    for(const [i,f] of s.fighters.entries())if(f.move!==flashKey.split('|')[i]){
-      if(f.move==='special')cue('special')
-      else if(['jab','cross','front','hook','high'].includes(f.move))cue('swing')
-    }
-    flashKey=moves
-  }
-  for(const event of s.fx)if(event.tick>lastSound){
-    cue(event.type)
-    lastSound=event.tick
-  }
+  keys.update(view.update(s,{seat,confirmed:network?.state,labels:[0,1].map(i=>!online&&i===1?'CPU':i+1+'P'+(i===seat&&online?' · 나':''))}))
 }
-const keys=new Map(), held=new Map()
-let input=0,taps=0
-const commands=[
-  ['left','ArrowLeft','왼쪽'],['up','ArrowUp','점프'],['down','ArrowDown','앉기'],['right','ArrowRight','오른쪽'],
-  ['jab','KeyA','잽'],['cross','KeyS','스트레이트'],['hook','KeyD','훅'],
-  ['front','KeyZ','앞차기'],['high','KeyX','하이킥'],['guard','KeyC','가드'],['special','Space','전용기']
-]
-function setInput(token,mask){
-  if(mask)held.set(token,mask)
-  else held.delete(token)
-  let next=0
-  for(const v of held.values())next|=v
-  if(next===input)return
-  taps|=next&~input
-  input=next
-  if(mode==='online')net?.input(input)
-  for(const [action] of commands)$('key-'+action).classList.toggle('held',!!(input&bits[action]))
-}
-function release(){
-  held.clear()
-  setInput('',0);taps=0
-}
-for(const [action,code,label] of commands){
-  const k=document.createElement('button'),direction=code.startsWith('Arrow')
-  k.id='key-'+action
-  k.setAttribute('aria-label',label)
-  if(direction)k.append(icon(code))
-  else k.innerHTML='<kbd>'+(code==='Space'?'SPACE':code.slice(-1))+'</kbd><span>'+label+'</span>'
-  keys.set(code,bits[action])
-  k.onpointerdown=e=>{
-    e.preventDefault()
-    if(paused||finished)return
-    k.setPointerCapture(e.pointerId)
-    setInput(e.pointerId,bits[action])
-  }
-  k.onpointerup=k.onpointercancel=k.onlostpointercapture=e=>setInput(e.pointerId,0)
-  $(direction?'arrows':'attacks').append(k)
-}
+const pad=controls({
+  blocked:()=>mode==='lobby'||finished||paused||!$('overlay').hidden,
+  changed:mask=>{if(mode==='online')net?.input(mask)},
+  pause
+})
+const release=pad.release
+const keys=keypad($('pad'),pad)
 function dialog(tag,title,desc,yes,callback,back='캐릭터 선택'){
   release()
   $('overlay').hidden=false
@@ -274,7 +187,6 @@ function snapshot(packet){
 }
 function start(){
   soundOn(sound)
-  cue('pick')
   if(!online){seat=0;beginLocal();return}
   setMode('online')
   $('linkState').textContent='연결 중'
@@ -302,29 +214,25 @@ $('full').onclick=async()=>{
   }catch{document.body.classList.toggle('immersive')}
 }
 document.addEventListener('fullscreenchange',()=>$('full').replaceChildren(icon(document.fullscreenElement?'Minimize':'Maximize')))
-$('sound').onclick=()=>{
-  sound=!sound;soundOn(sound)
+function showSound(){
+  sound=soundOn()
   $('sound').replaceChildren(icon(sound?'Volume2':'VolumeX'))
   $('sound').title=sound?'소리 끄기':'소리 켜기'
   $('sound').setAttribute('aria-label',$('sound').title)
-  if(sound)cue('pick')
 }
-window.addEventListener('keydown',e=>{
-  if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='INPUT')return
-  if(e.code==='Escape'&&!e.repeat)return pause()
-  if(mode==='lobby'||finished||paused||!$('overlay').hidden)return
-  if(keys.has(e.code)){
-    e.preventDefault()
-    if(!e.repeat)setInput(e.code,keys.get(e.code))
-  }
-})
-window.addEventListener('keyup',e=>setInput(e.code,0))
-window.addEventListener('blur',release)
+showSound()
+window.addEventListener('soundchange',showSound)
+$('sound').onclick=()=>{if(soundOn(!sound))cue('move')}
+$('overlay').firstElementChild.append(soundPanel())
+// Every button answers: a step, a yes or a way back. The pad has its own sounds.
+document.addEventListener('click',e=>{
+  const button=e.target.closest('button')
+  if(button&&!$('pad').contains(button))cue(button.matches('.accent')?'confirm':button.matches('#back,#exit')?'back':'move')
+},true)
 document.addEventListener('visibilitychange',()=>{
   release();last=0
   if(document.hidden&&mode==='cpu'&&!paused&&!finished)pause()
 })
-window.addEventListener('pagehide',release)
 window.addEventListener('pageshow',e=>{if(e.persisted)lobby()})
 $('pad').oncontextmenu=e=>e.preventDefault()
 
@@ -334,19 +242,19 @@ function predict(now){
   const {state,masks,ping}=network
   if(state.phase!=='fight')return state
   const steps=Math.min(10,Math.max(1,Math.round((now-connectionAt+ping/2)*.06)))
-  const s=JSON.parse(JSON.stringify(state))
+  const s=JSON.parse(JSON.stringify(state)),first=pad.take()
   for(let n=0;n<steps;n++){
     const buttons=[...masks]
-    buttons[seat]=input|(n===0?taps:0)
+    buttons[seat]=n===0?first:pad.mask
     stepMatch(s,buttons)
     if(s.phase!==state.phase)return state
   }
-  taps=0
   return s
 }
 function animate(now){
   const dt=last?Math.min((now-last)/1000,.2):0
   last=now
+  pad.poll()
   if(mode==='lobby'||mode==='online'&&!network){
     match.tick=Math.floor(now*.06)
     for(const [i,f] of match.fighters.entries()){
@@ -354,19 +262,21 @@ function animate(now){
       f.frame=1+match.tick%192
     }
     stage.show(match,dt)
+    listen(match,{seat})
   }else if(mode==='cpu'&&!paused&&!finished){
     remainder+=dt*60
     while(remainder>=1&&match.phase!=='over'){
-      stepMatch(match,[input|taps,cpuInput(match,difficulty)])
-      taps=0
+      stepMatch(match,[pad.take(),cpuInput(match,difficulty)])
       remainder--
     }
     stage.show(match,dt)
+    listen(match,{seat})
     updateHUD(match)
     if(match.phase==='over')finish(match)
   }else if(mode==='online'&&network){
     const s=predict(now)
     stage.show(s,dt)
+    listen(s,{seat})
     updateHUD(network.state)
   }
   requestAnimationFrame(animate)

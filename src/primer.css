@@ -1,0 +1,65 @@
+/* The card has the shape of the game: a sky above, the controls below. The touch
+   pad already lies where the thumbs will need it, the keys as on the keyboard. */
+.primer{
+  --face:Barlow,'Noto Sans KR Variable',sans-serif;
+  position:fixed;inset:0;z-index:28;isolation:isolate;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;color:#fff;cursor:pointer;touch-action:none;
+  background:linear-gradient(#241748,#6a2f78 44%,#e0567a 76%,#ff9a5e)
+}
+/* The bars of the DMF mark in front of the setting sun. */
+.primer:before,.primer:after{content:'';position:absolute;z-index:-1;inset:0;animation:primer-sky .34s cubic-bezier(.2,.8,.3,1) backwards}
+.primer:before{background:radial-gradient(circle at 50% 62%,#ffe9a8 0 min(44vw,30vh),#ffc27a 0 min(44.8vw,30.9vh),#0000 0)}
+.primer:after{inset:-5% -20%;background:linear-gradient(112deg,#0000 41%,#ff552e 41% 44.2%,#0000 0 46.6%,#ff552e 46.6% 49.8%,#0000 0 52.2%,#ff552e 52.2% 55.4%,#0000 0);opacity:.55;--from:0 14%}
+@keyframes primer-sky{from{translate:var(--from,0 8%);opacity:0}}
+
+.brief{display:grid;align-content:center;justify-items:center;gap:clamp(8px,1.9vh,18px);padding:12px 14px;text-align:center;font-size:clamp(15px,min(1.7vw,2.6vh),32px)}
+.brief h2{margin:0 0 .05em;font:italic 900 clamp(56px,min(25vw,19vh),240px)/.8 var(--face);letter-spacing:-.03em;color:#fff3cf;text-shadow:.022em .028em #f85329,-.016em -.013em #371b43,.024em -.013em #371b43,-.016em .02em #371b43,.045em .056em #371b43}
+.brief p{font-weight:760;line-height:1.5;word-break:keep-all;text-wrap:balance;padding:.4em 1.1em .5em;background:#17122aeb;transform:skewX(-8deg)}
+.brief .primer-low{font-size:.88em}
+.brief span{white-space:nowrap}
+.brief b{font-weight:900}
+.brief kbd{display:inline-grid;place-items:center;vertical-align:-.24em;width:1.6em;height:1.5em;margin-inline:.1em;border-radius:.24em;color:#231736;background:#fff0b7}
+.brief svg{width:1em;height:1em;stroke-width:3.4}
+.brief button{padding:.5em 1.3em .6em;font-weight:880;color:#231736;background:var(--one);border-radius:0;transform:skewX(-11deg);animation:primer-go .7s ease-in-out infinite alternate}
+/* One ring for the bright sun behind it, one for the dark sky. */
+.brief button:focus-visible{outline:3px solid #fff3cf;outline-offset:3px;box-shadow:0 0 0 3px #231736}
+@keyframes primer-go{to{background:#ffd44d}}
+.primer-strike{color:#ffd44d}.primer-guard{color:#8fe9ff}.primer-throw{color:#f0b0ff}
+
+/* Words for the wheel, which goes without them once the fight is on. */
+.primer .pad-ways .pad-key{flex-direction:column;gap:1px;font-size:clamp(11px,calc(var(--ways)*.078),15px);font-weight:800}
+.primer .pad-ways :is([data-key=up],[data-key=down]) span{display:block}
+.primer .pad-ways [data-key=down]{flex-direction:column-reverse}
+.primer .pad-wheel:after{content:'이동';position:absolute;inset:0;display:grid;place-items:center;font:800 clamp(12px,calc(var(--ways)*.082),16px)/1 'Noto Sans KR Variable',sans-serif;color:#fff}
+
+/* The keyboard: big caps in their real order, labels printed on them. */
+.primer[data-input=keys] .pad{--k:clamp(46px,min(6.4vw,10.2vh),124px);--s:calc(var(--k)*.1);justify-content:center;gap:clamp(20px,9vw,150px);padding:calc(var(--k)*.34) 12px calc(var(--k)*.42);font-size:calc(var(--k)*.205)}
+.primer[data-input=keys] .pad>*{display:grid;gap:var(--s);grid-template-rows:repeat(3,var(--k))}
+.primer[data-input=keys] .pad-deck{grid-template-columns:repeat(8,calc(var(--k)/2 - var(--s)/2))}
+.primer[data-input=keys] .pad-ways{grid-template-columns:repeat(3,var(--k))}
+.primer[data-input=keys] .pad-key{--plate:#3a3162;--rim:#6a5e9b;order:0;margin:0;flex-direction:column;gap:.2em;height:auto;color:#fff;font-weight:780;letter-spacing:-.06em;background:var(--plate);border-radius:.6em;box-shadow:inset 0 0 0 2px var(--rim),0 calc(var(--k)*.07) #0c0918}
+.primer[data-input=keys] .pad .pad-key kbd{display:block;min-width:0;height:auto;padding:0;font-size:1.9em;background:none;box-shadow:none}
+.primer[data-input=keys] .pad [data-legend]{font-size:inherit}
+.primer[data-input=keys] .pad [data-legend]:before{content:none}
+.primer[data-input=keys] [data-key=jab]{grid-area:1/1/2/3}
+.primer[data-input=keys] [data-key=cross]{grid-area:1/3/2/5}
+.primer[data-input=keys] [data-key=hook]{grid-area:1/5/2/7}
+.primer[data-input=keys] [data-key=throw]{grid-area:1/7/2/9;--plate:#5a2c68;--rim:#a75bb2}
+.primer[data-input=keys] [data-key=front]{grid-area:2/2/3/4}
+.primer[data-input=keys] [data-key=high]{grid-area:2/4/3/6}
+.primer[data-input=keys] [data-key=guard]{grid-area:2/6/3/8;--plate:#17506f;--rim:#3da0cc}
+.primer[data-input=keys] [data-key=special]{grid-area:3/3/4/9;--plate:#c8401f;--rim:#ff9b7c}
+.primer[data-input=keys] [data-key=up]{grid-area:2/2}
+.primer[data-input=keys] [data-key=left]{grid-area:3/1}
+.primer[data-input=keys] [data-key=down]{grid-area:3/2}
+.primer[data-input=keys] [data-key=right]{grid-area:3/3}
+
+@media(orientation:portrait){
+  .brief{font-size:clamp(14px,4.4vw,27px)}
+}
+@media(orientation:landscape){
+  .primer[data-input=touch] .brief{padding-inline:var(--in);font-size:clamp(14px,min(1.7vw,3.7vh),25px)}
+  .primer[data-input=touch] h2{font-size:clamp(56px,min(16vw,24vh),200px)}
+}
+@media(prefers-reduced-motion:reduce){
+  .primer:before,.primer:after,.brief button{animation:none}
+}

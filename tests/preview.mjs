@@ -4,7 +4,7 @@ import { roster } from '../src/roster.js'
 import { moves, specialMove } from '../src/motion.js'
 import { techniques } from '../src/techniques.js'
 
-const base=process.argv[2]||'https://dmf.oscc.kr/'
+const base=process.argv[2]||'http://dmf.oscc.kr/'
 const url=new URL('/roster.html',base).href
 const executablePath=process.env.CHROME_PATH
 const cpu=process.env.NO_WEBGL==='1'

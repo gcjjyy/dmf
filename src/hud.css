@@ -1,0 +1,170 @@
+/* One slant runs through the whole HUD, that of the three bars in the DMF mark.
+   Sizes are in em of a unit that follows the stage, so it scales as one piece. */
+#hud,#callout,#skillCue{
+  --face:Barlow,'Noto Sans KR Variable',sans-serif;
+  --night:#17122a;--cream:#fff3cf;--sun:#ffd44d;--alarm:#ff2a5f;
+  --plate:polygon(.45em 0,100% 0,calc(100% - .45em) 100%,0 100%);
+  font-size:clamp(10px,min(1.25vw,1.9dvh),20px);pointer-events:none
+}
+#hud{
+  position:absolute;inset:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:0 1em;align-items:start;contain:layout;
+  padding:1.1em max(2.4em,env(safe-area-inset-right)) 3em max(2.4em,env(safe-area-inset-left));background:linear-gradient(#17122ad1,#17122a00)
+}
+.fighter{--side:var(--one);--fill:#ff3a2c,#ff8a45;--dir:1;position:relative;display:flex;gap:.9em;min-width:0}
+#fighter1{--side:var(--two);--fill:#6ff0ff,#2f9bff;--dir:-1;flex-direction:row-reverse}
+#fighter1 :is(.names,.wins,.charge){flex-direction:row-reverse}
+.fighter section{flex:1;min-width:0}
+.head{flex:none;width:5em;height:5em;overflow:hidden;border:.18em solid var(--cream);border-radius:.32em;box-shadow:.2em .2em var(--night);transform:scaleX(var(--dir)) skewX(-8deg)}
+.head img{display:block;width:100%;height:100%;object-fit:cover;transform:skewX(8deg) scale(1.14)}
+
+.names{display:flex;align-items:center;gap:.6em;height:1.9em}
+/* A player name may be anything, so it may neither push nor turn its surroundings. */
+.names em,.call-verdict em{min-width:2.8em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:isolate;text-align:center;font:italic 900 max(11px,1em)/1.1 var(--face);letter-spacing:0;padding:.2em .8em .26em;background:var(--side);color:var(--night);clip-path:var(--plate)}
+.names b{flex:none;font-size:1.42em;font-weight:850;line-height:1.1;white-space:nowrap;text-shadow:0 .08em .16em var(--night)}
+.wins{display:flex;gap:.42em;margin-inline:auto 0;padding-inline:.3em}
+#fighter1 .wins{margin-inline:0 auto}
+.wins i{width:.82em;height:.82em;transform:rotate(45deg);background:#17122ab3;border:.14em solid #ffffff85}
+.wins i.won{background:var(--sun);border-color:#fffbe6;box-shadow:0 0 .8em #ffd44db3}
+
+/* What is left stands next to the clock, so both bars compare at a glance. */
+.hp{position:relative;height:1.6em;margin-top:.12em;overflow:hidden;background:#17122a;border:.15em solid var(--night);box-shadow:0 0 0 .11em #fff3cfe0,0 .3em .5em .1em #17122a80;transform:skewX(-11deg)}
+.hp i,.hp b{position:absolute;inset:0}
+.hp i{background:#ffe9cf;transform:translateX(calc(var(--trail,0)*var(--dir)*100%));transition:transform .5s cubic-bezier(.45,0,.2,1)}
+.hp b{background:linear-gradient(#ffffff52 24%,#fff0 24% 82%,#17122a33 82%),linear-gradient(90deg,var(--fill));transform:translateX(calc(var(--gone,0)*var(--dir)*100%))}
+.hp b:before{content:'';position:absolute;inset:0 auto 0 0;width:.2em;background:#fff}
+#fighter1 .hp b:before{inset:0 0 0 auto}
+.danger .hp{box-shadow:0 0 0 .13em #ff6f8f,0 0 1.3em .1em #ff2a5fcc}
+.danger .hp b{background:repeating-linear-gradient(90deg,var(--alarm) 0 .75em,#ff7d97 .75em 1.5em)}
+.danger .hp b:after{content:'';position:absolute;inset:0;background:#fff;animation:peril .84s ease-in infinite}
+@keyframes peril{0%{opacity:.75}55%,to{opacity:0}}
+
+.charge{display:flex;align-items:center;gap:.32em;height:1.3em;margin-top:.5em;white-space:nowrap;transition:opacity .3s}
+/* Nobody can use it any more, and a tall winner's head comes up here. */
+#hud.rest .charge{opacity:0}
+.charge i{position:relative;flex:0 1 2.2em;height:.68em;overflow:hidden;background:#17122ae6;box-shadow:0 0 0 1px #fff3cf66;transform:skewX(-22deg)}
+.charge i:before{content:'';position:absolute;inset:0;background:#b7a4f5;transform:scaleX(var(--full,1));transform-origin:0 0}
+#fighter1 .charge i:before{transform-origin:100% 0}
+.charge.ready i:before{background:var(--sun)}
+.charge.ready i{box-shadow:0 0 0 1px #fff3cf,0 0 .8em #ffd44d99}
+.charge :is(b,span){flex:none}
+.charge b{font:italic 900 max(12px,1.2em)/1 var(--face);letter-spacing:0;color:#fff;margin-inline:.28em;text-shadow:0 0 .3em var(--night)}
+.charge span{font-size:max(11px,.92em);font-weight:760;line-height:1;margin-inline:.35em;color:#e2dbf5;text-shadow:0 0 .3em var(--night),0 .1em .2em var(--night)}
+.charge span{transform-origin:0 60%}
+#fighter1 .charge span{transform-origin:100% 60%}
+.charge.ready span{color:#ffe48a}
+
+.timer{display:grid;justify-items:center;min-width:5em;line-height:1}
+.timer b{font:italic 900 4.8em/.84 var(--face);letter-spacing:-.03em;min-width:1.08em;text-align:center;color:var(--cream);text-shadow:.045em .05em #f85329,.085em .1em var(--night)}
+.timer b.danger{color:#fff;text-shadow:.045em .05em var(--alarm),.085em .1em var(--night)}
+/* At night the moon stands right behind it. */
+.timer span{font:700 max(11px,1.08em)/1 var(--face);letter-spacing:.05em;margin-top:.62em;white-space:nowrap;text-shadow:0 0 .12em var(--night),0 0 .3em var(--night),0 0 .5em var(--night)}
+
+/* Words and combos keep to the outer edge, away from the fighters. */
+.hud-feed{position:absolute;top:calc(100% + .7em);left:0;display:grid;justify-items:start;gap:.6em;white-space:nowrap}
+#fighter1 .hud-feed{left:auto;right:0;justify-items:end}
+.hud-feed p{opacity:0;transition:opacity .18s}
+.hud-feed .on{opacity:1;transition:none}
+.hud-word{min-height:1.86em;font-size:max(13px,1.32em);font-weight:850;line-height:1;padding:.38em .85em .48em .7em;color:#fff;background:var(--night);border-left:.34em solid var(--side);transform:skewX(-11deg)}
+#fighter1 .hud-word{border-width:0 .34em 0 0;padding:.38em .7em .48em .85em}
+.hud-combo{display:grid;grid-template-columns:auto auto;justify-content:start;align-items:baseline;gap:.35em .3em}
+#fighter1 .hud-combo{justify-content:end;justify-items:end}
+.hud-combo b{font:italic 900 4.4em/.78 var(--face);color:var(--cream);text-shadow:.045em .05em var(--side),-.03em -.025em var(--night),.05em -.025em var(--night),-.03em .04em var(--night),.09em .1em var(--night);transform-origin:0 100%}
+#fighter1 .hud-combo b{transform-origin:100% 100%}
+.hud-combo i{font:italic 900 1.8em/1 var(--face);color:var(--cream);text-shadow:-.07em -.06em var(--night),.08em -.06em var(--night),-.07em .07em var(--night),.09em .1em var(--night);letter-spacing:0}
+.hud-combo span{grid-column:1/3;font-size:max(12px,1.08em);font-weight:800;line-height:1;padding:.34em .7em .42em;color:#fff;background:var(--night);transform:skewX(-11deg)}
+
+/* Round calls. While two fighters stand there, they get the room that is left. */
+/* The outline keeps the letters readable in front of the sun. They also stand in
+   front of the faded pad. */
+#callout{z-index:1;--edge:-.016em -.013em #371b43,.024em -.013em #371b43,-.016em .02em #371b43;position:absolute;inset:0;container-type:size;overflow:hidden}
+.call-shout{position:absolute;inset:auto 0;display:flex;flex-wrap:wrap;justify-content:center;gap:.06em .2em;font:italic 900 var(--size)/.78 var(--face);letter-spacing:-.03em;white-space:nowrap;color:var(--cream);text-shadow:.022em .028em #f85329,var(--edge),.045em .056em #371b43}
+.call-shout b{font:inherit}
+.call-shout,.call-verdict strong{animation:call-in .17s cubic-bezier(.2,.9,.3,1) backwards}
+@keyframes call-in{from{scale:1.45;opacity:0}}
+[data-call=round] .call-shout,[data-call=final] .call-shout{--size:min(19cqh,20cqw);top:62cqh}
+[data-call=fight] .call-shout{--size:min(25cqh,30cqw);top:60cqh}
+[data-call=time] .call-shout{--size:min(24cqh,20cqw);top:60cqh}
+/* By now both lie on the floor. */
+[data-call=double] .call-shout{--size:min(24cqh,20cqw);top:40cqh}
+.call-rules{position:absolute;inset:auto 0;top:82cqh;display:flex;justify-content:center;gap:.6em}
+.call-rules span{font-size:max(13px,1.3em);font-weight:800;line-height:1;padding:.36em .9em .46em;background:var(--night);border-left:.3em solid var(--one);transform:skewX(-11deg)}
+/* knockout.js tells where K. and O. stand, from the middle of the stage. When the
+   blow lets go of the two, the letters make way for the body. */
+[data-call=ko] .call-shout{top:var(--top);animation:none}
+[data-call=ko] .call-shout b{
+  position:absolute;left:50%;translate:var(--to) 0;transform:scale(var(--shrink));transform-origin:0 0;
+  animation:call-in .15s cubic-bezier(.2,.9,.3,1) backwards,call-apart .75s cubic-bezier(.2,.6,.3,1) .36s backwards
+}
+[data-call=ko] .call-shout b:first-child{left:auto;right:50%;transform-origin:100% 0}
+@keyframes call-apart{from{translate:var(--from) 0;transform:none}}
+
+/* The winner's name keeps to the strip of floor in front of the feet. */
+.call-verdict{position:absolute;inset:0;display:flex;justify-content:center;align-items:end;gap:.5em 1.8em;padding:0 max(1em,env(safe-area-inset-right)) 2.6cqh max(1em,env(safe-area-inset-left));white-space:nowrap;color:var(--cream)}
+.call-verdict strong{flex:none;font:italic 900 min(5.4em,11cqh)/.8 var(--face);letter-spacing:-.02em;color:var(--sun);text-shadow:.03em .035em #f85329,var(--edge),.06em .07em #371b43}
+.call-verdict p{display:flex;align-items:center;gap:.34em;min-width:0;max-width:100%;font-size:min(3.3em,7.2cqh);font-weight:900;line-height:1.1;letter-spacing:-.05em;transform:skewX(-8deg);text-shadow:.03em .04em #f85329,-.045em -.035em #371b43,.06em -.035em #371b43,-.045em .05em #371b43,.07em .09em #371b43}
+.call-verdict b{flex:none;font-weight:inherit}
+.call-verdict p{animation:call-side .2s cubic-bezier(.2,.9,.3,1) backwards}
+.call-verdict .side1{--from:4em}
+@keyframes call-side{from{translate:var(--from,-4em) 0;opacity:0}}
+.call-verdict em{--side:var(--one);font-size:max(12px,.42em);text-shadow:none;transform:skewX(8deg)}
+.call-verdict .side1 em{--side:var(--two)}
+
+#skillCue{position:absolute;inset:auto 0 5%;height:0}
+#skillCue p{position:absolute;bottom:0;opacity:0;transition:opacity .2s;font-size:clamp(18px,2em,38px);font-weight:900;line-height:1.1;white-space:nowrap;padding:.28em .8em .36em;background:var(--night);transform:skewX(-11deg)}
+#skillCue .on{opacity:1;transition:none}
+#skillCue .side0{left:max(1.4em,env(safe-area-inset-left));border-left:.24em solid var(--one);box-shadow:.24em .2em var(--one)}
+#skillCue .side1{right:max(1.4em,env(safe-area-inset-right));border-right:.24em solid var(--two);box-shadow:-.24em .2em var(--two)}
+.hud-voice{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* Upright there is no room beside the clock: a player name gets a line of its own. */
+@media(orientation:portrait){
+  #hud,#callout,#skillCue{font-size:clamp(10px,2.2vw,17px)}
+  #hud{gap:0 .8em;padding:.9em max(1.1em,env(safe-area-inset-right)) 2em max(1.1em,env(safe-area-inset-left))}
+  .names{display:grid;grid-template:'who who' 'name wins'/1fr auto;gap:.3em .4em;height:auto;justify-items:start}
+  #fighter1 .names{grid-template:'who who' 'wins name'/auto 1fr;justify-items:end}
+  .names em{grid-area:who}
+  .names b{grid-area:name}
+  .wins{grid-area:wins}
+}
+@media(orientation:portrait) and (max-width:600px){
+  .head{display:none}
+  .names b{font-size:clamp(13px,3.9vw,17px)}
+  .hp{height:1.5em}
+  .charge{gap:.26em;margin-top:.45em}
+  .charge i{flex-basis:clamp(9px,3.4vw,16px)}
+  .timer{min-width:4.4em}
+  .timer b{font-size:clamp(36px,10.8vw,48px)}
+  .hud-feed{gap:.4em}
+  .hud-word{font-size:12px;padding:.36em .5em .46em .45em}
+  #fighter1 .hud-word{padding:.36em .45em .46em .5em}
+  .hud-combo b{font-size:4em}
+}
+/* Little height, and in the corners below lie the thumbs. */
+@media(orientation:landscape) and (max-height:480px){
+  .hud-feed{top:calc(100% + .5em);gap:.4em}
+  .hud-combo{row-gap:.2em}
+  .hud-combo b{font-size:3.7em}
+}
+@media(orientation:landscape) and (max-height:370px){
+  .hud-feed{grid-auto-flow:column;align-items:start}
+  #fighter1 .hud-word{order:1}
+}
+@media(orientation:landscape) and (max-height:330px){
+  .hud-combo span{display:none}
+}
+@container (max-width:560px){
+  .call-verdict{flex-direction:column;justify-content:end;align-items:center}
+}
+/* A tall stage has an empty sky, and the fighters stand far below it. */
+@container (max-aspect-ratio:4/5){
+  [data-call=round] .call-shout{--size:29cqw;top:19cqh}
+  [data-call=final] .call-shout{--size:23cqw;top:18cqh}
+  [data-call=fight] .call-shout{--size:38cqw;top:20cqh}
+  [data-call=time] .call-shout,[data-call=double] .call-shout{--size:25cqw;top:20cqh}
+  .call-verdict strong{position:absolute;inset:20cqh 0 auto;text-align:center;font-size:29cqw}
+  .call-verdict p{font-size:min(9.4cqw,3.6em)}
+}
+@media(prefers-reduced-motion:reduce){
+  .danger .hp b:after,.call-shout,[data-call=ko] .call-shout b,.call-verdict :is(p,strong){animation:none}
+  .hp i,.charge,.hud-feed p,#skillCue p{transition:none}
+}

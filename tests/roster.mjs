@@ -3,6 +3,8 @@ import {Scene, Vector3} from 'three'
 import {fighter} from '../src/fighter.js'
 import {movesFor, pose} from '../src/motion.js'
 import {physique} from '../src/physique.js'
+import {stride} from '../src/arena-motion.js'
+import {combatPose} from '../src/combat.js'
 import {fighterId,roster} from '../src/roster.js'
 import {statSync} from 'node:fs'
 
@@ -85,4 +87,33 @@ assert.equal(heads.size,12)
 assert.equal(stances.size,12)
 assert.ok(Math.max(...heights)-Math.min(...heights)>.55)
 for(const id of [0,13,-1,Infinity,1.2,'hello'])assert.equal(fighterId('http://localhost/?fighter='+id),0)
+// The second costume recolours a good part of the outfit and nothing else.
+for(const {id} of roster){
+  const surfaces=alternate=>{
+    rig(pose('idle',1,id),null,{character:id,alternate})
+    return body.map(o=>o.geometry)
+  }
+  const plain=surfaces(false),dressed=surfaces(true)
+  let changed=0,total=0
+  plain.forEach((g,i)=>{
+    const {position:p,color:c}=g.attributes,{position:q,color:d}=dressed[i].attributes
+    assert.equal(p.count,q.count)
+    for(let k=0;k<c.count;k++,total++)if(Math.abs(c.getX(k)-d.getX(k))+Math.abs(c.getY(k)-d.getY(k))+Math.abs(c.getZ(k)-d.getZ(k))>.06)changed++
+  })
+  assert.ok(changed/total>.2,'second costume of '+id+' changes only '+changed/total)
+  assert.deepEqual(surfaces(false),plain)
+}
+// The rules test a blow against the standing body of somebody who walks. The
+// walk that is drawn may not leave it, or blows pass through a visible head.
+{
+  const chin=({hip:[x,y],body:[rx,ry,rz]},spine)=>[x+.66*spine*(Math.sin(rx)*Math.sin(ry)-Math.cos(rx)*Math.sin(rz)*Math.cos(ry)),y+.66*spine*Math.cos(rx)*Math.cos(rz)]
+  for(const {id} of roster)for(const dir of [1,-1])for(let frame=1;frame<=32;frame++){
+    const f={id,move:'walk',frame,face:1,dir,speed:1.55,lift:0},{spine}=physique(id)
+    const drawn=stride(f),tested=combatPose(f,{id:1,move:'idle',lift:0})
+    for(const [a,b] of [[drawn.hip,tested.hip],[chin(drawn,spine),chin(tested,spine)]]){
+      assert.ok(Math.abs(a[0]-b[0])<.1,'fighter '+id+' walks '+(a[0]-b[0]).toFixed(2)+' m away from where he can be hit')
+      assert.ok(Math.abs(a[1]-b[1])<.13,'fighter '+id+' walks '+(a[1]-b[1]).toFixed(2)+' m taller than he can be hit')
+    }
+  }
+}
 console.log('All '+roster.length+' models, idle stances and portraits verified. '+frames+' motion frames OK')

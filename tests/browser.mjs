@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { moves } from '../src/motion.js'
 
-const url = process.argv[2] ?? 'https://dmf.oscc.kr'
+const url = process.argv[2] ?? 'http://dmf.oscc.kr'
 const executablePath = process.env.CHROME_PATH
 const fallback = process.env.NO_WEBGL === '1'
 const args = executablePath

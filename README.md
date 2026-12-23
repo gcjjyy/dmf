@@ -1,6 +1,6 @@
 # DMF · 대전과 모션 랩
 
-[대전하기](https://dmf.oscc.kr/battle.html)에서 CPU와 싸우거나 초대 링크로 1대1 대전을 시작할 수 있다. [캐릭터 미리보기](https://dmf.oscc.kr/roster.html)와 [모션 랩](https://dmf.oscc.kr/)에서는 각 캐릭터의 동작과 공격 거리를 확인할 수 있다.
+[대전하기](http://dmf.oscc.kr/battle.html)에서 CPU와 싸우거나 초대 링크로 1대1 대전을 시작할 수 있다. [캐릭터 미리보기](http://dmf.oscc.kr/roster.html)와 [모션 랩](http://dmf.oscc.kr/)에서는 각 캐릭터의 동작과 공격 거리를 확인할 수 있다.
 
 ## 대전
 
@@ -15,7 +15,7 @@ CPU전에서는 1P와 CPU를 각각 고르고 세 단계 중 하나로 난이도
 | Space | 전용기 사용 후 5초 동안 재사용 대기 |
 | Esc | CPU전 일시 정지와 재개 |
 
-화면 아래 버튼도 동시에 누를 수 있다. 12명의 [훅](https://dmf.oscc.kr/roster.html?compare=1&move=hook), [가드](https://dmf.oscc.kr/roster.html?compare=1&move=guard), [전용기](https://dmf.oscc.kr/roster.html?compare=1&move=special)를 한 화면에서 비교할 수 있다. 이동과 타격 효과는 실제 대전에서 확인한다.
+화면 아래 버튼도 동시에 누를 수 있다. 12명의 [훅](http://dmf.oscc.kr/roster.html?compare=1&move=hook), [가드](http://dmf.oscc.kr/roster.html?compare=1&move=guard), [전용기](http://dmf.oscc.kr/roster.html?compare=1&move=special)를 한 화면에서 비교할 수 있다. 이동과 타격 효과는 실제 대전에서 확인한다.
 
 | 캐릭터 | 가드 | 전용기 |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ CPU전에서는 1P와 CPU를 각각 고르고 세 단계 중 하나로 난이도
 ## 캐릭터 미리보기
 
 - 목록이나 좌우 방향키로 캐릭터를 바꾼다. C로 얼굴을 확대하고 A로 자동 회전을 켠다. R로 시점을 초기화하고 F로 화면을 확장한다.
-- V나 **전원 비교**로 [12명 동시 재생](https://dmf.oscc.kr/roster.html?compare=1)을 켠다. 같은 배율의 정투영 카메라로 한 동작을 함께 보여 준다. 원하는 캐릭터를 누르면 같은 동작의 개별 보기로 돌아온다.
+- V나 **전원 비교**로 [12명 동시 재생](http://dmf.oscc.kr/roster.html?compare=1)을 켠다. 같은 배율의 정투영 카메라로 한 동작을 함께 보여 준다. 원하는 캐릭터를 누르면 같은 동작의 개별 보기로 돌아온다.
 - 주소의 `?fighter=1`부터 `?fighter=12`까지 각 모델에 바로 접근할 수 있다. 모션 랩을 열면 선택한 캐릭터와 동작이 유지된다.
 - 이름과 배색은 `src/roster.js`, 모델은 `src/roster-a.js`, `src/roster-b.js`, `src/roster-c.js`에 네 명씩 정의했다. `costume`이 true를 반환하면 해당 관절의 기본 메시를 교체하고 그 외에는 기본 메시에 장식을 추가한다.
 - 캐릭터별 기본 자세는 미리보기와 모션 랩에 공통으로 적용된다. `src/stances-a.js`부터 `src/stances-c.js`까지 192프레임 주기의 동작을 정의한다. `src/styles-motion.js`에서는 가드, 타격 준비와 회수, 앉기 및 점프 자세를 조정한다.
@@ -46,7 +46,7 @@ CPU전에서는 1P와 CPU를 각각 고르고 세 단계 중 하나로 난이도
 
 ## 실행과 배포
 
-Node.js 22에서 `npm ci`로 의존성을 설치하고 `npm run dev`로 로컬 개발 서버를 실행한다. 운영 서버는 `npm run build`로 만든 dist를 제공하고 초대방과 대전을 관리한다. 이 PC에서는 Nginx가 https://dmf.oscc.kr 요청을 localhost 7253 포트로 전달한다.
+Node.js 22에서 `npm ci`로 의존성을 설치하고 `npm run dev`로 로컬 개발 서버를 실행한다. 운영 서버는 `npm run build`로 만든 dist를 제공하고 초대방과 대전을 관리한다. 이 PC에서는 Nginx가 http://dmf.oscc.kr 요청을 localhost 7253 포트로 전달한다.
 
 ```sh
 npm test
@@ -59,8 +59,6 @@ systemctl --user status dmf.service
 온라인 대전은 서버가 초당 60회 판정을 계산하고 브라우저가 화면을 예측해 그린다. 방은 메모리에 보관해 서버 재시작 시 종료된다. 초대와 참가에는 `/api/duel`을 사용한다. WebSocket 연결 경로는 `/duel`이며 연결할 수 없으면 같은 서버와 HTTP로 통신한다. 대전 중 화면의 WS 또는 HTTP 표시로 현재 연결을 확인한다.
 
 이 PC의 기존 Nginx 설정에 WebSocket 전달을 추가하려면 관리자 권한으로 프로젝트 폴더에서 `sudo ./tools/enable-websocket.sh`를 실행한다. 스크립트가 설정 파일을 백업하고 두 경로를 추가한 뒤 설정 검사와 다시 읽기를 수행한다. 반영 후 새 초대방을 만들어 WS 표시를 확인한다.
-
-HTTPS를 켜려면 `sudo ./tools/enable-https.sh`를 실행한다. 스크립트가 설정을 백업하고 Certbot으로 인증서를 발급한 뒤 HTTP 요청을 HTTPS로 이동시킨다. 실패하면 이전 설정으로 복구한다. WebSocket 경로는 HTTPS 적용 전에 먼저 추가해야 한다.
 
 ## 동작과 판정
 

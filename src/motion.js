@@ -3,6 +3,8 @@ import {buildSpecials,specialMove} from './techniques.js'
 export {specialMove} from './techniques.js'
 import {physique} from './physique.js'
 import {ready,styleAction,cycleFrames} from './styles-motion.js'
+import {maneuvers,buildManeuvers} from './maneuvers.js'
+export {maneuvers} from './maneuvers.js'
 
 // 60 Hz clip data. Positions in metres, angles in radians, YZX rotation order.
 // Wrists and elbow poles are offsets from their own shoulder in world axes.
@@ -44,14 +46,17 @@ function interpolate(a, b, c, d, key, t) {
     + (1 - u) * ((1 - u) * (v0 || 0) - u * (v1 || 0)));
 }
 
-function clip(id, tracks) {
-  const end = id==='special'?specialMove.frames:moves.find(m => m.id === id).frames;
+const catalogue = new Map([...moves, specialMove, ...maneuvers].map(m => [m.id, m]));
+
+// Tracks leave from and return to the neutral pose, normally the open stance.
+function clip(id, tracks, stance = base) {
+  const end = catalogue.get(id).frames;
   const channels = Object.entries(tracks).map(([key, values]) => {
-    const neutral = [base[key]].flat();
+    const neutral = [stance[key]].flat();
     return [key, [[1, ...neutral], ...values, [end, ...neutral]]];
   });
   return t => {
-    const p = { ...base };
+    const p = { ...stance };
     for (const [key, keys] of channels) {
       const i = keys.findIndex((k, j) => j && t <= k[0]);
       const sample = n => interpolate(keys[i - 2], keys[i - 1], keys[i], keys[i + 1], n, t);
@@ -291,6 +296,7 @@ function jump(t) {
 }
 
 const specials=buildSpecials(clip)
+const extras=buildManeuvers(clip)
 const clips = { idle, jab, cross, hook, front, high, guard, squat, jump };
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
@@ -354,8 +360,9 @@ function legs(p,q,id,f){
 }
 
 export function pose(id, frame = 1, character = 0) {
-  const special=id==='special'&&specials[character]
-  const move = special?specialMove:moves.find(m => m.id === id) || moves[0];
+  // Signature and battle-only clips carry their own upper body from start to end.
+  const special=id==='special'?specials[character]:extras[id]
+  const move = special?catalogue.get(id):moves.find(m => m.id === id) || moves[0];
   const customized=character>=1&&character<=12&&Number.isInteger(character)
   const q=physique(character)
   const stance=customized&&move.id==='idle'

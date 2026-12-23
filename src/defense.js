@@ -88,8 +88,8 @@ export function defend(p,f,id){
       rear=[.296,-.341,.245]
       break
     case 9: // A compact shell, the head tucked between the upper arms.
-      hip=[-.101,.541+.018*breath,.052]
-      body=[.056*sway,-.336,-.522-.042*beat]
+      hip=[-.086,.712+.018*breath,.052]
+      body=[.056*sway,-.336,-.442-.042*beat]
       head=[.075*sway,-.152,-.271]
       left=[.236,.231,.061]
       right=[.386,.214,-.026]

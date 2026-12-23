@@ -116,20 +116,24 @@ async function cpu(){
 }
 
 // Two simultaneous real touch pointers, not mouse events forwarded to mobile.
-async function touchGuard(page){
+async function touch(page,keys){
   const session=await page.context().newCDPSession(page)
   const points=[]
-  for(const key of ['down','guard']){
+  for(const key of keys){
     const r=await page.locator('#key-'+key).boundingBox()
     assert.ok(r&&r.y>=0&&r.y+r.height<=page.viewportSize().height+1,'Control outside viewport: '+key)
     points.push({x:r.x+r.width/2,y:r.y+r.height/2,id:points.length+1})
   }
+  const held=n=>page.waitForFunction(n=>document.querySelectorAll('#pad button.held').length===n,n)
   await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points})
-  await page.waitForFunction(()=>document.querySelectorAll('#pad button.held').length===2)
-  await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
-  await page.waitForFunction(()=>document.querySelectorAll('#pad button.held').length===0)
-  await session.detach()
+  await held(keys.length)
+  return {async lift(){
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    await held(0)
+    await session.detach()
+  }}
 }
+const touchGuard=async page=>(await touch(page,['down','guard'])).lift()
 
 async function online(){
   const host=await open(url.href+'?fighter=8')
@@ -160,13 +164,16 @@ async function online(){
   await touchGuard(guest)
 
   // Both characters have the long-range special, so the test can keep the
-  // starting distance. Each client's HUD must show the server-confirmed hits.
-  await host.keyboard.press('Space')
+  // starting distance. It takes a held button, a tap gives the short palm.
+  // Each client's HUD must show the server-confirmed hits.
+  await host.keyboard.down('Space')
   await Promise.all([damaged(host,1),damaged(guest,1)])
+  await host.keyboard.up('Space')
   assert.equal(await hp(host,1),await hp(guest,1))
-  await guest.waitForTimeout(700)
-  await guest.tap('#key-special')
+  await guest.waitForTimeout(1500)
+  const thumb=await touch(guest,['special'])
   await Promise.all([damaged(host,0),damaged(guest,0)])
+  await thumb.lift()
   assert.equal(await hp(host,0),await hp(guest,0))
 
   await guest.setViewportSize({width:844,height:390})
@@ -187,8 +194,10 @@ async function online(){
   console.log('Two-player '+mode+' invite, shared health, portrait/landscape multi-touch and disconnect OK')
 }
 try{
-  await cpu()
-  await online()
+  // A second argument, cpu or online, runs that half alone.
+  const only=process.argv[3]
+  if(only!=='online')await cpu()
+  if(only!=='cpu')await online()
   assert.deepEqual(errors,[])
 }finally{
   await browser.close()
