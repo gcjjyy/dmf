@@ -1,16 +1,21 @@
 // Listens with numbers: renders every cue and song in a browser and checks how
 // loud, how clean and how different they are, then uses the page like a player.
-// Start the local Vite server first, a build does not serve the sources.
+// It starts a development server unless it is given the address of one. A build
+// does not serve the sources.
 // CHROME_PATH selects a locally installed browser.
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
+import {host} from './host.mjs'
 
-const base=process.argv[2]||'http://127.0.0.1:5219/',rate=48000
+const own=process.argv[2]?null:await host()
+const base=process.argv[2]||own.url,rate=48000
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--disable-webgl','--disable-gpu','--disable-dev-shm-usage']})
 const errors=[]
 async function open(context,href){
   const page=await context.newPage()
   page.setDefaultTimeout(15000)
+  // The first visit waits for Vite to compile everything, long on a busy machine.
+  page.setDefaultNavigationTimeout(60000)
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error'&&!/WebSocket|\[vite\]/.test(m.text()))errors.push(m.text())})
   await page.goto(new URL(href,base).href)
@@ -142,6 +147,8 @@ try{
   // The page: silent until somebody clicks, then the lobby plays.
   const visitor=await browser.newContext({viewport:{width:1280,height:800}})
   await visitor.addInitScript(()=>{
+    // The card with the keys has a test of its own.
+    localStorage.setItem('dmf.primer','1')
     const Real=window.AudioContext,{connect}=AudioNode.prototype
     window.heard={made:0}
     window.AudioContext=class extends Real{constructor(o){super(o);heard.ctx=this;heard.made++;heard.ear=this.createAnalyser();heard.ear.fftSize=32768}}
@@ -151,7 +158,7 @@ try{
     }
     heard.level=()=>{const a=new Float32Array(32768);heard.ear.getFloatTimeDomainData(a);return 10*Math.log10(a.reduce((s,x)=>s+x*x,1e-12)/a.length)}
   })
-  const battle=await open(visitor,'/battle.html'),state=()=>battle.evaluate(()=>[heard.made,heard.ctx?.state]),saved=()=>battle.evaluate(()=>JSON.parse(localStorage.getItem('dmf.sound')))
+  const battle=await open(visitor,'/'),state=()=>battle.evaluate(()=>[heard.made,heard.ctx?.state]),saved=()=>battle.evaluate(()=>JSON.parse(localStorage.getItem('dmf.sound')))
   await battle.waitForSelector('#choices button')
   await battle.waitForTimeout(500)
   assert.deepEqual(await state(),[0,undefined],'nothing before the first click')
@@ -165,11 +172,14 @@ try{
   await battle.waitForFunction(()=>heard.ctx.state==='suspended')
   await hide(false)
   await battle.waitForFunction(()=>heard.ctx.state==='running'&&heard.level()>-40)
-  // The panel in the pause dialog works from the keyboard and is remembered.
+  // The volume window works from the keyboard, also while a match is paused, and
+  // is remembered.
+  await battle.click('#cpu')
   await battle.click('#start')
   await battle.waitForSelector('#hud')
   await battle.keyboard.press('Escape')
-  const sliders=battle.locator('#overlay .sound-panel input'),all=battle.locator('#overlay .sound-panel [role=switch]')
+  await battle.click('#sound')
+  const sliders=battle.locator('#mixer .sound-panel input'),all=battle.locator('#mixer .sound-panel [role=switch]')
   await sliders.first().focus()
   await battle.keyboard.press('End')
   await sliders.last().focus()
@@ -181,13 +191,18 @@ try{
   await battle.waitForFunction(()=>heard.ctx.state==='suspended')
   await battle.reload()
   await battle.waitForSelector('#choices button')
+  await battle.click('#cpu')
   await battle.click('#start')
   await battle.waitForSelector('#hud')
   await battle.waitForTimeout(300)
   assert.deepEqual(await state(),[0,undefined],'whoever turned it off is not disturbed')
   assert.deepEqual(await saved(),{on:false,effects:1,music:.65})
   await battle.click('#sound')
+  await all.click()
   await battle.waitForFunction(()=>heard.ctx?.state==='running'&&heard.level()>-45)
   assert.deepEqual(errors,[])
   console.log('Sound: starts with the first click, sleeps with the page, remembers its settings')
-}finally{await browser.close()}
+}finally{
+  await browser.close()
+  await own?.close()
+}

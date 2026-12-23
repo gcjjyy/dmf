@@ -13,8 +13,8 @@ import {cooldownFrames,grab,skills,strikes} from './arsenal.js'
 // One word per side at a time. The earlier it stands here, the more it is worth.
 // The last three tell a player why his own guard did not help.
 export const words={turn:'역전',first:'선제 공격',counter:'카운터',punish:'빈틈 공격',
-  parry:'받아치기',just:'저스트 가드',tech:'잡기 풀기',armor:'버티기',
-  low:'앉아서 막기',over:'서서 막기',throws:'가드 불가'}
+  parry:'쳐내기',just:'저스트 가드',tech:'잡기 풀기',armor:'버티기',
+  low:'앉아 막기',over:'서서 막기',throws:'가드 불가'}
 const rank=Object.keys(words)
 const family={hit:'blow',ko:'blow',just:'guard',parry:'parry',armor:'armor',tech:'tech'}
 

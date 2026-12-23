@@ -1,5 +1,5 @@
 [Unit]
-Description=DMF browser motion demo
+Description=DMF fighting game
 
 [Service]
 Type=exec

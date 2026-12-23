@@ -3,9 +3,10 @@ import { chromium } from 'playwright'
 import { roster } from '../src/roster.js'
 import { moves, specialMove } from '../src/motion.js'
 import { techniques } from '../src/techniques.js'
+import { host } from './host.mjs'
 
-const base=process.argv[2]||'http://dmf.oscc.kr/'
-const url=new URL('/roster.html',base).href
+const own=process.argv[2]?null:await host()
+const url=new URL('/roster.html',process.argv[2]||own.url).href
 const executablePath=process.env.CHROME_PATH
 const cpu=process.env.NO_WEBGL==='1'
 const args=cpu?['--disable-webgl','--disable-gpu']:executablePath?
@@ -39,7 +40,7 @@ try{
     assert.equal(await p.textContent('#name'),name)
     assert.equal(await p.getAttribute('#fighters [aria-pressed=true]','aria-label'),name)
     assert.equal(Number(new URL(p.url()).searchParams.get('fighter')),id)
-    assert.equal(await p.getAttribute('#battle','href'),'/battle.html?fighter='+id)
+    assert.equal(await p.getAttribute('#battle','href'),'/?fighter='+id)
     pictures.add((await p.locator(cpu?'canvas.software':'#scene').screenshot()).toString('base64'))
   }
   assert.equal(pictures.size,12)
@@ -86,7 +87,7 @@ try{
   await p.waitForSelector('#motions button')
   assert.equal(await p.textContent('#title'),moves[5].name)
   assert.equal(await p.textContent('#roster'),roster.at(-1).name)
-  assert.equal(await p.getAttribute('#battle','href'),'/battle.html?fighter=12')
+  assert.equal(await p.getAttribute('#battle','href'),'/?fighter=12')
   await p.click('#active')
   assert.equal(await p.textContent('#current'),'21')
   await p.keyboard.press('0')
@@ -111,7 +112,7 @@ try{
   assert.equal(await m.textContent('#name'),'Mahoraga')
   await m.locator('#actions button').last().tap()
   assert.equal(await m.textContent('#technique'),techniques[10].name)
-  assert.equal(await m.getAttribute('#battle','href'),'/battle.html?fighter=11')
+  assert.equal(await m.getAttribute('#battle','href'),'/?fighter=11')
   await m.tap('#closeup')
   await m.locator('#actions button').nth(5).tap()
   assert.equal(await m.textContent('#actionName'),moves[5].name)
@@ -126,4 +127,7 @@ try{
   }
   assert.deepEqual(errors,[])
   console.log('Mobile selection, layout checks, images and browser errors OK')
-}finally{await browser.close()}
+}finally{
+  await browser.close()
+  await own?.close()
+}

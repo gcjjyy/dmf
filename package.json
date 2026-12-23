@@ -1,5 +1,5 @@
 {
-  "name": "dmf-motion-lab",
+  "name": "dmf",
   "private": true,
   "type": "module",
   "scripts": {
@@ -7,10 +7,16 @@
     "dev": "vite",
     "portraits": "node tools/portraits.mjs",
     "start": "node server.mjs",
-    "test": "node tests/motion.mjs && node tests/roster.mjs && node tests/combat.mjs && node tests/netplay.mjs",
+    "test": "node --test --test-concurrency=4 tests/motion.mjs tests/roster.mjs tests/combat.mjs tests/pace.mjs tests/predict.mjs tests/sound.mjs tests/commentary.mjs tests/knockout.mjs tests/arena.mjs tests/cpu.mjs tests/netplay.mjs tests/accounts.mjs tests/lobby.mjs tests/session.mjs tests/guide.mjs tests/training.mjs",
     "test:preview": "node tests/preview.mjs",
     "test:browser": "node tests/browser.mjs",
-    "test:battle": "node tests/battle.mjs"
+    "test:battle": "node tests/battle.mjs",
+    "test:lobby": "node tests/lobby-browser.mjs",
+    "test:hud": "node tests/hud.mjs",
+    "test:sound": "node tests/sound-browser.mjs"
+  },
+  "engines": {
+    "node": ">=22.16"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-kr": "^5.3.2",

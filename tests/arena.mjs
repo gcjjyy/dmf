@@ -149,6 +149,13 @@ const close=(a,b,text,by=1e-9)=>assert.ok(Math.abs(a-b)<=by,text+': '+a+' is not
     assert.ok(eye<=Math.abs(x)&&eye+1.78*3.5/2<=limit+.52,'the camera looks past the wall at '+x)
     assert.equal(Math.abs(center(s,4,3.5)),0,'a wide picture has no need to move')
   }
+  // On a phone held sideways the pad lies on both ends of the picture. Whoever is
+  // cornered stands beside it and not behind it.
+  for(const cover of [[0,0],[.2,.23],[.28,.31]])for(const aspect of [1.9,2.4,3])for(const x of [-4.7,0,4.7]){
+    const s=stand(1,2,.8);for(const f of s.fighters)f.x+=x
+    const half=aspect*3.5/2,eye=center(s,aspect,3.5,cover),from=eye-half*(1-2*cover[0]),to=eye+half*(1-2*cover[1])
+    for(const f of s.fighters)assert.ok(f.x-.45>=from&&f.x+.45<=to,'somebody at '+f.x+' stands behind the pad at '+[aspect,cover])
+  }
   // Somebody who falls is in the picture from head to toe, on a phone and at the
   // wall, too. The longest of them reaches 1.34 metres behind his place.
   for(const aspect of [.46,.73,1,1.78,3,4.5])for(const at of [-4.7,0,4.7])for(const who of [0,1])for(const move of ['air','down','rise','ko','held']){
@@ -224,7 +231,7 @@ const close=(a,b,text,by=1e-9)=>assert.ok(Math.abs(a-b)<=by,text+': '+a+' is not
   for(const aspect of [1,1.78,3.6]){
     let work=horizon(breadth(aspect),themes[0]),step
     while(!(step=work.next()).done);
-    for(const high of [233.5,390,456,600,720,843.2,1080,1530])for(const mid of [-4.9,-2.37,0,.61,4.9])for(const pan of [0,.4,17.3,51,84]){
+    for(const high of [233.5,390,456,600,720,843.2,1080,1530])for(const mid of [-5.7,-2.37,0,.61,4.9])for(const pan of [0,.4,17.3,51,84]){
       const k=high/540,half=270*aspect,seen=[]
       const c={save(){},restore(){},fillRect(){},getTransform:()=>({a:k,e:half*k,f:0}),
         drawImage(sheet,x,y,w,h,...on){

@@ -1,10 +1,12 @@
-// The fight HUD, the pad and the control card in a real browser. Needs the Vite
-// dev server, because the states are made up here with the game's own modules:
-//   CHROME_PATH=... node tests/hud.mjs http://127.0.0.1:5219/
+// The fight HUD, the pad and the control card in a real browser. The states are
+// made up here with the game's own modules, so it needs a development server.
+// It starts one unless it is given an address: node tests/hud.mjs [URL] [part…]
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
+import {host} from './host.mjs'
 
-const base=process.argv[2]||'http://127.0.0.1:5219/'
+const own=process.argv[2]?null:await host()
+const base=process.argv[2]||own.url
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--disable-webgl','--disable-gpu','--disable-dev-shm-usage']})
 const phone={hasTouch:true,isMobile:true}
 const screens={'320x568':phone,'390x844':phone,'844x390':phone,'768x1024':phone,'1280x720':{},'1440x900':{},'1920x1080':{}}
@@ -13,10 +15,12 @@ async function open(size,options={}){
   const [width,height]=size.split('x').map(Number)
   const context=await browser.newContext({viewport:{width,height},...screens[size],...options}),page=await context.newPage()
   page.setDefaultTimeout(10000)
+  // The first visit waits for Vite to compile everything, long on a busy machine.
+  page.setDefaultNavigationTimeout(60000)
   page.on('pageerror',e=>errors.push(size+' '+e.message))
   page.on('console',m=>{if(['error','warning'].includes(m.type()))errors.push(size+' '+m.text())})
-  await page.goto(new URL('/battle.html',base).href)
-  await page.waitForSelector('#choices button')
+  await page.goto(new URL('/',base).href)
+  await page.waitForSelector('#choices button',{state:'attached'})
   await page.evaluate(()=>document.fonts.ready)
   return page
 }
@@ -61,7 +65,7 @@ const crowd=page=>page.evaluate(texts=>{
 async function knocked(page,size,seat,x){
   const what=size+' K.O. of seat '+seat+' at '+x
   await page.evaluate(async([seat,x])=>{
-    const [camera,{groundY},{bits},{knockout}]=await Promise.all(['arena-camera','arena-roof','combat','knockout'].map(name=>import('/src/'+name+'.js')))
+    const [camera,{groundY},{bits},{knockout},{covered}]=await Promise.all(['arena-camera','arena-roof','combat','knockout','hud'].map(name=>import('/src/'+name+'.js')))
     const s=createMatch(9,9),a=s.fighters[seat],b=s.fighters[1-seat],dir=x>0?-1:1
     while(s.phase!=='fight')stepMatch(s,[0,0])
     Object.assign(a,{x:x-.45*dir,face:dir});Object.assign(b,{x:x+.45*dir,face:-dir,hp:3})
@@ -75,10 +79,10 @@ async function knocked(page,size,seat,x){
     const taken=[0,0].map((_,i)=>{
       const list=[...document.querySelectorAll('#fighter'+i+' .hud-feed .on')].map(el=>el.getBoundingClientRect()),box=document.querySelector('#fighter'+i+' .hud-feed').getBoundingClientRect()
       return list.length?[(i?stage.right-box.left:box.right-stage.left)/stage.height,(Math.max(...list.map(r=>r.bottom))-stage.top)/stage.height]:[0,0]
-    }),plan=knockout(s,aspect,118,{taken})
+    }),cover=covered(document.querySelector('.scene')),plan=knockout(s,aspect,118,{taken,cover})
     // Around the skull of 최강맥둥이, who neither ducks nor jumps here.
     window.face=()=>{
-      const height=camera.framing(s,aspect)*camera.pushIn(s,aspect),eye=camera.center(s,aspect,height),unit=stage.height/height
+      const height=camera.framing(s,aspect)*camera.pushIn(s,aspect),eye=camera.center(s,aspect,height,cover),unit=stage.height/height
       const floor=stage.top+stage.height*groundY/540
       return {l:mid+(a.x-eye-.3)*unit,r:mid+(a.x-eye+.3)*unit,t:floor-1.5*unit,b:floor-unit}
     }
@@ -208,6 +212,8 @@ async function replay(){
 // One thumb rolls all the way round, slides over the buttons and turns at once.
 async function thumbs(size){
   const page=await open(size),cdp=await page.context().newCDPSession(page)
+  await page.evaluate(()=>localStorage.setItem('dmf.primer','1'))
+  await page.tap('#cpu')
   await page.tap('#start')
   await page.waitForFunction(()=>document.querySelector('#callout').hidden&&document.querySelector('#hud').checkVisibility())
   const touch=(type,...points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y,id=1])=>({x,y,id}))})
@@ -293,7 +299,7 @@ async function card(size,touch){
   assert.deepEqual(await page.evaluate(()=>leaked),[])
   await page.evaluate(()=>start());assert.deepEqual(await state(),[0,2])
   assert.deepEqual(await page.evaluate(()=>[!document.querySelector('#picker').hidden,document.querySelector('#overlay').hidden]),[true,true],'the press went through the card')
-  await page.reload();await page.waitForSelector('#choices button')
+  await page.reload();await page.waitForSelector('#choices button',{state:'attached'})
   assert.equal(await page.evaluate(async()=>{let n=0;(await import('/src/primer.js')).primer(document.body,()=>n++);return n}),1,'remembered')
   await page.context().close()
   // Both thumbs at once, or one that tries the pad on the card, make no click.
@@ -362,4 +368,5 @@ try{
   assert.deepEqual(errors,[])
 }finally{
   await browser.close()
+  await own?.close()
 }

@@ -12,6 +12,14 @@ const portraits=import.meta.glob('./portraits/*.webp',{eager:true,import:'defaul
 // One bar of the gauge is one second of the cooldown.
 const bars=Math.ceil(cooldownFrames/60)
 export const calm=matchMedia('(prefers-reduced-motion: reduce)')
+// The share of the width of `view` where the two halves of the pad lie on it.
+// Nothing while they stand below it or are not shown.
+export function covered(view){
+  const box=view.getBoundingClientRect(),[ways,deck]=document.getElementById('pad')?.children||[]
+  const reach=(half,far)=>Math.max(0,...[...half?.children||[]].map(key=>key.getBoundingClientRect())
+    .filter(r=>r.width&&r.top<box.bottom-8).map(far))/box.width
+  return [reach(ways,r=>r.right-box.left),reach(deck,r=>box.right-r.left)]
+}
 const $=id=>document.getElementById(id)
 
 export const make=(tag,name,text='')=>{
@@ -124,7 +132,7 @@ export function hud(root){
   // The K.O. frames the two fighters, wherever the camera has them.
   function frame(s,until,box){
     const stage=root.parentElement.getBoundingClientRect(),unit=x=>x*100+'cqh'
-    const {size,top,shrink,from,to}=knockout(s,stage.width/stage.height,until,{taken:taken(stage),still:calm.matches})
+    const {size,top,shrink,from,to}=knockout(s,stage.width/stage.height,until,{taken:taken(stage),still:calm.matches,cover:covered(root.parentElement)})
     const put=(el,vars)=>Object.entries(vars).forEach(([key,value])=>el.style.setProperty('--'+key,value))
     put(box,{size:unit(size),top:unit(top),shrink})
     ;[...box.children].forEach((letter,i)=>put(letter,{from:unit(from[i]),to:unit(to[i])}))

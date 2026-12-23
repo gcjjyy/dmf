@@ -49,11 +49,14 @@ export function framing(state,aspect){
 
 // In the middle between the two, unless that would cut somebody off. The camera
 // stops soon after a wall, so that it comes into view for whoever is cornered
-// and nobody sees much of what lies behind.
-export function center(state,aspect,height){
+// and nobody sees much of what lies behind. `cover` is the share of the width at
+// either side where the pad lies on the picture: there it goes on until the wall
+// stands beside the pad, or the cornered one would hide behind it.
+export function center(state,aspect,height,cover=[0,0]){
   const [a,b]=state.fighters,[left,right]=span(state),half=aspect*height/2,verge=limit+.45
   const x=right-left>2*half?(left+right)/2:clamp((a.x+b.x)/2,right-half,left+half)
-  return clamp(x,Math.min(0,Math.min(-verge,left)+half),Math.max(0,Math.max(verge,right)-half))
+  const [low,high]=cover.map(share=>half*(1-2*share))
+  return clamp(x,Math.min(0,Math.min(-verge,left)+low),Math.max(0,Math.max(verge,right)-high))
 }
 
 // Look up at a jump instead of backing away from it. Nothing moves until the

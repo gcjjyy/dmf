@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="theme-color" content="#f0f1f4">
+    <meta name="description" content="DMF의 격투 동작을 한 프레임씩 재생하고 공격 판정과 사거리를 확인한다.">
+    <title>DMF Motion Lab · 격투 모션 테스트</title>
+    <link rel="icon" href="/favicon.svg">
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 121 29" aria-label="DMF" role="img">
+          <g transform="translate(9 1) skewX(-17)" fill="currentColor">
+            <path fill="#ff461c" d="M0 0h6v27H0zM9 0h6v27H9zM18 0h6v27h-6z"/>
+            <path fill-rule="evenodd" d="M28 0h21l6 5v17l-6 5H28zm9 7v13h7l2-2V9l-2-2z"/>
+            <path d="M58 0h10l6 13 6-13h10v27h-8V13l-5.4 11h-5.2L66 13v14h-8z M93 0h23v7h-14v4h12v6.5h-12V27h-9z"/>
+          </g>
+        </svg>
+        <span>MOTION LAB</span>
+      </div>
+      <div class="status"><i></i><span id="fps">60 FPS</span></div>
+      <a class="page-link" id="roster" href="/roster.html"><i data-icon="Users"></i>캐릭터 선택</a>
+      <button class="shortcuts" id="keys" aria-label="단축키 보기"><i data-icon="Keyboard"></i><span>단축키</span></button>
+      <a class="page-link" id="battle" href="/?fighter=1"><i data-icon="Swords"></i>대전하기</a>
+    </header>
+    <main>
+      <section id="viewer" aria-label="격투 모션 뷰어">
+        <canvas id="scene" aria-label="3D 격투가. 드래그로 회전, 스크롤로 확대 및 축소"></canvas>
+        <div class="caption">
+          <div class="kicker">MOTION <span id="number">01</span></div>
+          <h1 id="title">기본 자세</h1>
+          <span id="contact" hidden></span>
+        </div>
+        <div class="cameras">
+          <button id="reset" title="시점 초기화 (R)" aria-label="시점 초기화"><i data-icon="RotateCcw"></i></button>
+          <button id="expand" title="화면 확장 (F)" aria-label="화면 확장" aria-pressed="false"><i data-icon="Maximize"></i></button>
+        </div>
+        <canvas id="axis" width="160" height="160" aria-hidden="true"></canvas>
+        <div class="tip"><i data-icon="Orbit"></i>드래그 회전<b></b><i data-icon="Mouse"></i>휠 확대 · 축소</div>
+        <p id="error" hidden>3D 화면을 열 수 없습니다. 브라우저의 그래픽 가속을 켜고 페이지를 새로고침해 주세요.</p>
+      </section>
+      <aside>
+        <h2>동작 선택</h2>
+        <div id="motions" role="group" aria-label="동작 선택"></div>
+        <h2 class="settings">표시 설정</h2>
+        <div class="switches">
+          <label><span class="square attack"></span>공격 판정<input type="checkbox" id="hit" role="switch" checked></label>
+          <label><span class="square hurt"></span>피격 판정<input type="checkbox" id="hurt" role="switch"></label>
+          <label><i data-icon="Bone"></i>뼈대<input type="checkbox" id="bones" role="switch"></label>
+          <label><i data-icon="Crosshair"></i>타격 위치 테스트<input type="checkbox" id="target" role="switch"></label>
+          <div id="distance-row" hidden>
+            <label for="distance">표적 거리 <output for="distance" id="meters">0.85 m</output></label>
+            <input id="distance" type="range" min=".50" max="1.60" step=".05" value=".85">
+          </div>
+        </div>
+      </aside>
+      <section class="transport" aria-label="재생 제어">
+        <div class="tools">
+          <div class="playback">
+            <button id="prev" aria-label="이전 프레임" title="이전 프레임 (←)"><i data-icon="StepBack"></i></button>
+            <button id="play" aria-label="일시 정지" title="일시 정지 (Space)"><i data-icon="Pause"></i></button>
+            <button id="next" aria-label="다음 프레임" title="다음 프레임 (→)"><i data-icon="StepForward"></i></button>
+            <button id="loop" aria-label="반복 재생" title="반복 재생 (L)" aria-pressed="true"><i data-icon="Repeat2"></i></button>
+          </div>
+          <div class="position"><strong id="current">01</strong><span>/</span><span id="total">96</span><small>F</small></div>
+          <button id="active" hidden title="첫 공격 판정 프레임으로 이동"></button>
+          <div class="speed" role="group" aria-label="재생 속도">
+            <button data-speed=".25" aria-pressed="false">0.25×</button>
+            <button data-speed=".5" aria-pressed="false">0.5×</button>
+            <button data-speed="1" aria-pressed="true">1×</button>
+          </div>
+        </div>
+        <div class="timeline">
+          <div class="rail"><div id="filled"></div><div id="window"></div><div id="cursor"></div></div>
+          <input id="scrub" aria-label="프레임" type="range" min="1" max="96" value="1">
+          <div id="ruler" aria-hidden="true"></div>
+        </div>
+      </section>
+    </main>
+    <dialog id="guide" aria-label="단축키">
+      <div><h2>단축키</h2><button id="close" aria-label="닫기"><i data-icon="X"></i></button></div>
+      <dl>
+        <div><dt>동작 선택</dt><dd><kbd>1</kbd> ~ <kbd>9</kbd></dd></div>
+        <div id="specialKey" hidden><dt>전용기</dt><dd><kbd>0</kbd></dd></div>
+        <div><dt>재생 · 일시 정지</dt><dd><kbd>Space</kbd></dd></div>
+        <div><dt>한 프레임씩 이동</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd></div>
+        <div><dt>반복 재생</dt><dd><kbd>L</kbd></dd></div>
+        <div><dt>시점 초기화</dt><dd><kbd>R</kbd></dd></div>
+        <div><dt>화면 확장 · 복귀</dt><dd><kbd>F</kbd></dd></div>
+        <div><dt>공격 · 피격 판정</dt><dd><kbd>H</kbd> <kbd>J</kbd></dd></div>
+        <div><dt>뼈대 표시</dt><dd><kbd>B</kbd></dd></div>
+        <div><dt>타격 위치 테스트</dt><dd><kbd>T</kbd></dd></div>
+      </dl>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

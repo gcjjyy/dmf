@@ -1,6 +1,6 @@
 @import '@fontsource-variable/noto-sans-kr';
 @font-face{font-family:Barlow;src:url('@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2') format('woff2');font-weight:700;font-display:swap}
-:root{--ink:#191b20;--accent:#fa471d;--stroke:#e1e3e8;--muted:#707580;--soft:#f5f6f8;--mono:'SFMono-Regular',Consolas,'Liberation Mono',monospace;--outer:clamp(22px,2.65vw,52px);--side:clamp(320px,25.25vw,418px);--gap:clamp(20px,2vw,36px);--top:clamp(64px,8vh,78px);--player:clamp(130px,16.3vh,166px);color:var(--ink);font:500 15px 'Noto Sans KR Variable',sans-serif}
+:root{--display:Barlow,'Noto Sans KR Variable',sans-serif;--ink:#191b20;--accent:#fa471d;--stroke:#e1e3e8;--muted:#707580;--soft:#f5f6f8;--mono:'SFMono-Regular',Consolas,'Liberation Mono',monospace;--outer:clamp(22px,2.65vw,52px);--side:clamp(320px,25.25vw,418px);--gap:clamp(20px,2vw,36px);--top:clamp(64px,8vh,78px);--player:clamp(130px,16.3vh,166px);color:var(--ink);font:500 15px 'Noto Sans KR Variable',sans-serif}
 *{box-sizing:border-box}
 body,h1,h2,dl,dd,p{margin:0}
 body{background:white;overflow:hidden;letter-spacing:-.025em}
@@ -14,7 +14,7 @@ header,.brand,.status,.shortcuts,.tools,.playback,.position,.speed,.tip,.kicker,
 header{height:var(--top);padding:0 var(--outer);border-bottom:1px solid var(--stroke)}
 .logo{width:104px;height:auto;overflow:visible}
 .brand{gap:20px}
-.brand span{font:700 20px/1 Barlow,sans-serif;letter-spacing:.075em}
+.brand span{font:700 20px/1 var(--display);letter-spacing:.075em}
 .brand span:before{content:'';display:inline-block;margin-right:19px;border-left:1px solid #c9cbd0;height:20px;vertical-align:bottom}
 .status{margin-left:auto;gap:9px;letter-spacing:.01em;font:600 13px var(--mono);color:#444954}
 .status i{width:8px;height:8px;border-radius:50%;background:#21b976}

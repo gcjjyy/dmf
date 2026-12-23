@@ -1,97 +1,154 @@
 import './battle.css'
-import {createElement, Users, LogOut, Volume2, VolumeX, Pause, Maximize, Minimize, Zap, Shield, Bot, Globe, ArrowRight, ArrowLeft, ArrowUp, ArrowDown} from 'lucide'
+import './lobby.css'
+import './guide.css'
+import './training.css'
+import {createElement, Users, LogOut, Volume2, VolumeX, Pause, Maximize, Minimize, Zap, Shield, Bot, Globe, BookOpen, Target, SlidersHorizontal, X, ArrowRight, ArrowLeft, ArrowUp, ArrowDown} from 'lucide'
 import {arena} from './arena.js'
-import {createMatch,stepMatch,cooldownFrames} from './combat.js'
+import {createMatch,stepMatch} from './combat.js'
 import {cpuInput} from './cpu.js'
 import {controls} from './controls.js'
-import {hud} from './hud.js'
+import {covered,hud} from './hud.js'
 import {keypad} from './pad.js'
+import {primer,dismiss} from './primer.js'
 import {connect} from './netplay.js'
+import {pacer,snapshot as keep,tween} from './pace.js'
+import {createPredictor} from './predict.js'
 import {roster,fighterId} from './roster.js'
 import {techniques} from './techniques.js'
-import {listen,soundOn,soundPanel,cue} from './impact.js'
+import {cue,demonstrate,listen,music,ring,soundOn,soundPanel} from './impact.js'
+import {createLobby} from './lobby.js'
+import {guardNote} from './guide.js'
+import {createGuidePanel} from './guide-panel.js'
+import {createTrainingPanel} from './training-panel.js'
 
 const $=id=>document.getElementById(id)
-const icons={Users,LogOut,Volume2,VolumeX,Pause,Maximize,Minimize,Zap,Shield,Bot,Globe,ArrowRight,ArrowLeft,ArrowUp,ArrowDown}
+const icons={Users,LogOut,Volume2,VolumeX,Pause,Maximize,Minimize,Zap,Shield,Bot,Globe,BookOpen,Target,SlidersHorizontal,X,ArrowRight,ArrowLeft,ArrowUp,ArrowDown}
 const icon=name=>createElement(icons[name],{'aria-hidden':'true'})
 document.querySelectorAll('[data-icon]').forEach(el=>el.replaceWith(icon(el.dataset.icon)))
 const press=(element,value)=>element.setAttribute('aria-pressed',value)
 const portraits=import.meta.glob('./portraits/*.webp',{eager:true,import:'default'})
 const portrait=id=>portraits['./portraits/'+id+'.webp']
 const url=new URL(location.href)
-let room=url.searchParams.get('room')||''
-const picks=[fighterId(location.href)||1,2]
-if(picks[0]===2)picks[1]=11
+// The browser may refuse storage. It is a convenience, never required.
+let saved={}
+try{saved=JSON.parse(localStorage.getItem('dmf'))||{}}catch{}
+function remember(change){
+  Object.assign(saved,change)
+  try{localStorage.setItem('dmf',JSON.stringify(saved))}catch{}
+}
+const known=id=>roster[id-1]?id:0
+const picks=[fighterId(location.href)||known(saved.fighter)||1,known(saved.rival)||2]
+if(picks[0]===picks[1])picks[1]=picks[0]===2?11:2
 const stage=arena($('arena'))
 const name=id=>roster[id-1].name
-let onlineRoom=!!room
-let online=onlineRoom,picker=0,difficulty=1,mode='lobby',sound=soundOn(),seat=0
-let match,net,paused=false,network=null,finished=false
-let last=0,remainder=0,lastSound=-1,shownPhase='',flashKey='',connectionAt=0
+const record=({wins,losses})=>wins+'승 '+losses+'패'
+const touch=matchMedia('(pointer:coarse)')
+// Three ways to play. Online comes first, the other two need no account.
+const ways=['online','cpu','training']
+let way='online',picker=0,mode='lobby',seat=0
+let difficulty=[0,1,2].includes(saved.difficulty)?saved.difficulty:1
+let match,net,paused=false,network=null,joined=false,queued=false,heard=0,silent=false,finished=false,players=null,labels=[],opened=0
+let last=0,present=null,pace=pacer(),before=null
+// The server has to know as well whom I am going to play.
+function choose(id,side=0){
+  picks[side]=id
+  remember({fighter:picks[0],rival:picks[1]})
+  if(!side)people.pick(id)
+}
 const selectors=roster.map(({id,name,color})=>{
   const b=document.createElement('button')
   b.style.setProperty('--tone',color)
   b.setAttribute('aria-label',name)
   b.innerHTML='<img alt="" draggable="false" src="'+portrait(id)+'"><span>'+name+'</span><i></i>'
-  b.onclick=()=>{picks[picker]=id;updatePicker()}
+  b.onclick=()=>{
+    choose(id,picker)
+    updatePicker()
+  }
   $('choices').append(b)
   return b
 })
 const levels=[...$('difficulty').querySelectorAll('button')]
+function card(i,label,title,detail){
+  $('label'+i).textContent=label
+  $('name'+i).textContent=title
+  $('style'+i).textContent=detail
+}
+const clock=seconds=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0')
+function updateStart(){
+  const {user,state,waited,asking}=people,online=way==='online'
+  const busy=online&&(state==='waiting'||asking)
+  $('start').hidden=online&&!user
+  $('start').classList.toggle('busy',!!busy)
+  $('start').firstElementChild.textContent=way==='training'?'연습 시작':!busy?'대전 시작':
+    asking?asking.name+'님의 응답을 기다리는 중':'상대 찾는 중 '+clock(waited)
+  $('start').lastElementChild.replaceWith(icon(busy?'X':'ArrowRight'))
+  $('start').setAttribute('aria-label',$('start').firstElementChild.textContent+(busy?', 누르면 취소':''))
+}
 function updatePicker(){
-  press($('cpu'),!online);press($('online'),online)
+  const online=way==='online',rival=way==='cpu'?'CPU':'상대'
+  for(const id of ways)press($(id),id===way)
+  $('picker').dataset.way=way
   $('sides').hidden=online
+  $('p2').textContent=rival
   press($('p1'),picker===0);press($('p2'),picker===1)
   levels.forEach((button,i)=>press(button,i===difficulty))
-  $('difficulty').hidden=online
-  $('roomInfo').hidden=!online
-  $('roomInfo').textContent=onlineRoom?'초대를 받았습니다. 캐릭터를 고르고 참가하세요.':'방을 만들면 친구에게 보낼 초대 링크가 생깁니다.'
-  $('start').firstElementChild.textContent=online?(onlineRoom?'초대 대전 참가':'초대방 만들기'):'대전 시작'
-  $('p1').textContent='1P'
-  $('label0').textContent=online&&onlineRoom?'2P':'1P'
-  $('label1').textContent=online?'VS ONLINE':'CPU'
-  picks.forEach((id,i)=>{
-    $('name'+i).textContent=online&&i===1?'도전자':name(id)
-    $('style'+i).textContent=online&&i===1?'온라인 상대':roster[id-1].style
-  })
+  $('difficulty').hidden=way!=='cpu'
+  people.show(online)
+  updateStart()
+  card(0,'1P',name(picks[0]),roster[picks[0]-1].style)
+  if(online)card(1,'ONLINE',people.state==='waiting'?'상대 찾는 중':'도전자','온라인 상대')
+  else card(1,rival,name(picks[1]),roster[picks[1]-1].style)
   selectors.forEach((button,i)=>{
     const me=picks[0]===i+1,them=!online&&picks[1]===i+1
     button.classList.toggle('p1',me)
     button.classList.toggle('p2',them)
-    button.lastChild.textContent=me&&them?'VS':me?(online&&onlineRoom?'2P':'1P'):them?'CPU':''
+    button.lastChild.textContent=me&&them?'VS':me?'1P':them?rival:''
     press(button,picks[picker]===i+1)
   })
   const id=picks[picker],tech=techniques[id-1]
   $('skill').textContent=tech.name
   $('skillDesc').textContent=tech.description
   $('guardName').textContent=tech.guard
-  $('guardDesc').textContent=[2,6,8,12].includes(id)?'막을 때 체력이 줄지 않고 덜 밀려난다.':[5,10].includes(id)?'방어 뒤 빠르게 자세를 되찾아 반격한다.':id===9?'방어에 성공하면 체력이 줄지 않는다.':'C를 누르고 막는다. 아래 방향과 함께 누르면 하단을 막는다.'
-  $('gallery').href='/roster.html?fighter='+id
+  $('guardDesc').textContent=guardNote(id)
+  $('gallery').href='/roster.html?fighter='+picks[0]
 }
 $('p1').onclick=()=>{picker=0;updatePicker()}
 $('p2').onclick=()=>{picker=1;updatePicker()}
-$('cpu').onclick=()=>{online=false;picker=0;updatePicker()}
-$('online').onclick=()=>{online=true;picker=0;updatePicker()}
-levels.forEach((b,i)=>b.onclick=()=>{difficulty=i;updatePicker()})
+for(const id of ways)$(id).onclick=()=>{way=id;picker=0;updatePicker()}
+levels.forEach((b,i)=>b.onclick=()=>{difficulty=i;remember({difficulty});updatePicker()})
 
 const view=hud($('hud'))
+// Online the picture is ahead of the server. Health and words wait for its word.
 function updateHUD(s){
-  keys.update(view.update(s,{seat,confirmed:network?.state,labels:[0,1].map(i=>!online&&i===1?'CPU':i+1+'P'+(i===seat&&online?' · 나':''))}))
+  keys.update(view.update(s,{seat,labels,confirmed:network?.state}))
 }
 const pad=controls({
-  blocked:()=>mode==='lobby'||finished||paused||!$('overlay').hidden,
-  changed:mask=>{if(mode==='online')net?.input(mask)},
-  pause
+  blocked:()=>mode==='lobby'||mode==='guide'||finished||paused||!$('overlay').hidden,
+  changed:mask=>{if(mode==='online'&&net)present.press(mask,net.input,performance.now())},
+  pause,
+  // In a menu the gamepad does what the arrow keys, Enter and Escape do.
+  menu(name){
+    const key={left:'ArrowLeft',right:'ArrowRight',up:'ArrowUp',down:'ArrowDown',confirm:'Enter',cancel:'Escape'}[name]
+    const at=document.activeElement,event=new KeyboardEvent('keydown',{key,code:key,bubbles:true,cancelable:true})
+    if(at.dispatchEvent(event)&&name==='confirm')at.closest('button,a')?.click()
+  }
 })
 const release=pad.release
 const keys=keypad($('pad'),pad)
+// The sheet of the practice mode ends where the pad begins.
+new ResizeObserver(([{target}])=>$('drill').style.setProperty('--pad',target.offsetHeight+'px')).observe($('pad'))
+// On a phone held sideways the pad lies on the picture, and the camera makes room.
+const thumbs=new ResizeObserver(()=>stage.hide(covered($('arena'))))
+for(const node of [$('arena'),...$('pad').children])thumbs.observe(node)
 function dialog(tag,title,desc,yes,callback,back='캐릭터 선택'){
   release()
+  document.activeElement?.blur()
+  opened=performance.now()
   $('overlay').hidden=false
+  $('pad').inert=true
   $('tagline').textContent=tag
   $('message').textContent=title
   $('detail').textContent=desc
-  $('share').hidden=true
   $('back').textContent=back
   $('back').onclick=lobby
   $('confirm').hidden=!yes
@@ -99,112 +156,185 @@ function dialog(tag,title,desc,yes,callback,back='캐릭터 선택'){
   $('confirm').disabled=false
   $('confirm').onclick=callback
 }
+const looks={lobby:'lobby',guide:'studying',training:'playing drilling'}
+function close(){
+  $('overlay').hidden=true
+  $('pad').inert=false
+}
 function setMode(next){
+  const idle=next==='lobby',local=next==='cpu'||next==='training'
+  if(mode==='guide'&&next!=='guide')guide.close()
+  if(mode==='training'&&next!=='training')room.end()
   mode=next
-  document.body.className=next==='lobby'?'lobby':'playing'
-  for(const k of ['picker','gallery','movesInfo','versus'])$(k).hidden=next!=='lobby'
-  for(const k of ['exit','pad','hud'])$(k).hidden=next==='lobby'
-  $('pause').hidden=next!=='cpu'
-  $('linkState').hidden=next!=='online'
-  $('overlay').hidden=$('callout').hidden=$('skillCue').hidden=true
-  shownPhase=flashKey=''
+  // Without the full screen API `immersive` stands in for it. Keep it.
+  document.body.className=(looks[next]||'playing')+(document.body.classList.contains('immersive')?' immersive':'')
+  for(const k of ['picker','gallery','study','movesInfo','versus'])$(k).hidden=!idle
+  $('exit').hidden=idle
+  $('hud').hidden=$('pad').hidden=idle||next==='guide'
+  $('guide').hidden=next!=='guide'
+  $('drill').hidden=$('drillToggle').hidden=next!=='training'
+  $('pause').hidden=!local
+  close()
+  $('callout').hidden=$('skillCue').hidden=true
+  view.reset()
+  labels=next==='online'?players.map(p=>p.name):['1P',next==='cpu'?'CPU':'상대']
   finished=paused=false
-  lastSound=-1;last=0;remainder=0
+  last=0;pace=pacer();before=null
+  people.solo(local)
+  linkState()
   release()
 }
+// The same corner reports the connection in a match and, while a CPU match or
+// practice passes the time, how long the search for an opponent has run.
+function linkState(text=''){
+  if(mode!=='online'&&people.state==='waiting'&&!(mode==='lobby'&&way==='online'))
+    text='상대 찾는 중 '+clock(people.waited)
+  $('linkState').textContent=text
+  $('linkState').hidden=!text
+}
 function lobby(){
-  if(mode==='online'&&onlineRoom){
-    room=''
-    onlineRoom=false
-    url.searchParams.delete('room')
-    history.replaceState(null,'',url)
-  }
-  net?.close();net=network=null
+  net?.close();net=network=players=null
   setMode('lobby')
   updatePicker()
   match=createMatch(...picks)
   match.phase='select'
 }
 function beginLocal(){
+  seat=0
   match=createMatch(...picks)
   setMode('cpu')
 }
-function finish(s){
+function beginTraining(){
+  seat=0
+  setMode('training')
+  match=room.begin(...picks)
+}
+function study(id=picks[picker]){
+  setMode('guide')
+  music('lobby')
+  guide.open(id)
+}
+// Both sides are known before the first blow. Show who meets whom while the
+// two clients join, then the server's first state opens the match.
+function beginOnline(found){
+  net?.close();network=null;joined=false
+  dismiss()
+  players=found.players;seat=found.seat;queued=found.queued
+  setMode('online')
+  match=createMatch(...players.map(p=>p.fighter))
+  match.phase='select'
+  $('versus').hidden=false
+  $('hud').hidden=$('pad').hidden=true
+  players.forEach((p,i)=>card(i,i+1+'P'+(i===seat?' · 나':''),p.name,name(p.fighter)+' · '+record(p)))
+  linkState('연결 중')
+  ring()
+  present=createPredictor()
+  // A page in the background joins when its owner looks at it again. If nobody
+  // does the server calls the match off, and nothing is recorded.
+  const join=()=>{
+    if(document.hidden)return
+    document.removeEventListener('visibilitychange',join)
+    if(mode==='online'&&players===found.players&&!net)
+      net=connect({token:found.token,ws:found.ws,onUpdate:snapshot,onError:failure})
+  }
+  document.addEventListener('visibilitychange',join)
+  join()
+}
+function finish(s,result){
   if(finished)return
   finished=true
-  const mine=s.fighters[seat],opponent=s.fighters[1-seat]
-  const score=mine.wins+'  –  '+opponent.wins
-  dialog('MATCH RESULT',s.winner===seat?'승리':'패배',name(mine.id)+'   '+score+'   '+name(opponent.id),online?'재대결 신청':'다시 대전',()=>{
+  const online=mode==='online',mine=s.fighters[seat],opponent=s.fighters[1-seat]
+  const title=i=>online?players[i].name:name(s.fighters[i].id),even=s.winner===-1
+  const lines=[title(seat)+'   '+mine.wins+'  –  '+opponent.wins+'   '+title(1-seat)]
+  if(mine.best>1)lines.push('최다 콤보 '+mine.best+'타 · 최대 피해 '+mine.peak)
+  if(result)lines.push(even?'비긴 대전은 전적에 남지 않습니다.':'내 전적 '+record(result.totals[seat]))
+  dialog('MATCH RESULT',even?'무승부':s.winner===seat?'승리':'패배',lines.join('\n'),online?'재대결 신청':'다시 대전',()=>{
     if(!online)return beginLocal()
     net.rematch()
     $('confirm').disabled=true
-    $('confirm').textContent='상대 대기 중'
-  })
-}
-function waiting(code){
-  if($('share').hidden){
-    dialog('ONLINE MATCH','상대 기다리는 중','아래 링크를 친구에게 보내세요. 친구가 참가하면 대전이 시작됩니다.',null,null,'방 나가기')
-    const link=new URL(location.pathname,location.href)
-    link.searchParams.set('room',code)
-    $('address').value=link.href
-    $('share').hidden=false
-    $('copy').textContent='복사'
-  }
-}
-$('copy').onclick=async()=>{
-  const field=$('address')
-  field.focus();field.select()
-  let ok=false
-  try{
-    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(field.value);ok=true}
-    else ok=document.execCommand('copy')
-  }catch{}
-  $('copy').textContent=ok?'복사됨':'선택됨'
+    $('confirm').textContent='상대의 응답을 기다리는 중'
+  },online?'로비로':undefined)
 }
 function failure(message){
   net?.close();network=null
   finished=true
-  dialog('ONLINE MATCH','대전 종료',message,null)
+  linkState()
+  dialog('ONLINE MATCH','대전 종료',message,null,null,'로비로')
+}
+// The match is over early. A result that is already on screen stays there.
+const endings={
+  absent:'상대가 들어오지 않아 대전을 취소했습니다. 전적에는 남지 않습니다.',
+  late:'제때 들어오지 않아 대전이 취소됐습니다. 전적에는 남지 않습니다.',
+  void:'두 사람의 연결이 모두 끊겨 대전을 끝냈습니다. 전적에는 남지 않습니다.'
+}
+function departed({result}){
+  if(finished){
+    $('tagline').textContent='상대가 나갔습니다'
+    $('confirm').hidden=true
+    return
+  }
+  // Somebody was missing. If the first news of this match is its end, it was me.
+  const ending=result?.ending==='absent'&&!joined?'late':result?.ending
+  // Taken from the queue, I am back in it, and the next match may open at once.
+  const next=ending==='absent'&&queued?'\n이어서 다른 상대를 찾고 있습니다.':''
+  if(ending!=='left')return failure((endings[ending]||'상대가 나가 대전을 끝냈습니다.')+next)
+  finished=true
+  const won=result.winner===seat
+  // The match stops in the middle, so nothing that is drawn tells the outcome.
+  music('result',{won})
+  cue(won?'victory':'defeat')
+  dialog('MATCH RESULT',won?'승리':'패배',(won?'상대가 대전을 떠났습니다.':'연결이 끊겨 패배로 기록됐습니다.')+
+    '\n내 전적 '+record(result.totals[seat]),null,null,'로비로')
 }
 function snapshot(packet){
   if(mode!=='online')return
-  seat=packet.seat
-  $('linkState').textContent=(packet.transport==='ws'?'WS':'HTTP')+' · '+packet.ping+' ms'
-  if(packet.status==='left')return failure('상대가 방을 나갔습니다.')
-  if(packet.status==='waiting')return waiting(packet.room)
+  heard=performance.now();silent=false
+  linkState(packet.away?'상대 연결 끊김 · '+Math.ceil(packet.away/1000)+'초 기다리는 중':
+    (packet.transport==='ws'?'WS':'HTTP')+' · '+packet.ping+' ms')
+  if(packet.status==='left')return departed(packet)
+  joined=true
   if(!packet.state)return
   const reset=!network||network.state.phase==='over'&&packet.state.phase!=='over'
-  if(reset){
-    setMode('online')
-    $('share').hidden=true
-  }
+  if(reset)setMode('online')
   network=packet
-  connectionAt=performance.now()
+  present.receive(packet,performance.now())
   if(packet.state.phase==='over'){
-    finish(packet.state)
+    finish(packet.state,packet.result)
     if(packet.rematch[1-seat]&&!packet.rematch[seat])$('tagline').textContent='상대가 재대결을 신청했습니다'
   }
 }
 function start(){
-  soundOn(sound)
-  if(!online){seat=0;beginLocal();return}
-  setMode('online')
-  $('linkState').textContent='연결 중'
-  dialog('ONLINE MATCH','서버 연결 중','',null)
-  net=connect({id:picks[0],room,onUpdate:snapshot,onError:failure})
+  const go={cpu:beginLocal,training:beginTraining,online:()=>people.toggle()}[way]
+  // Taking a search or a challenge back is no fight.
+  if(way==='online'&&(people.state==='waiting'||people.asking))return go()
+  // Before the very first fight stands a card with the keys. Online it comes
+  // before the search or the challenge, because the opponent would not wait.
+  primer(document.body,go)
 }
 $('start').onclick=start
+$('study').onclick=$('studyMore').onclick=()=>study()
 function resume(){
-  paused=false;last=0;$('overlay').hidden=true
+  paused=false;last=0;close()
 }
 function pause(){
-  if(finished||mode!=='cpu')return
+  if(mode==='guide')return lobby()
+  if(finished)return performance.now()-opened>400&&$('back').click()
+  if(mode==='online'&&network)return quit()
+  if(mode!=='cpu'&&mode!=='training')return
   if(paused){resume();return}
-  paused=true;dialog('PAUSE','일시 정지','대전을 이어가려면 Esc를 누르세요.','계속하기',resume)
+  paused=true
+  dialog('PAUSE','일시 정지',touch.matches?'계속하기를 누르면 이어집니다.':'Esc나 Enter를 누르면 이어집니다.','계속하기',resume)
 }
 $('pause').onclick=pause
+// Online matches do not pause, and walking out counts. Ask first.
+function quit(){
+  if(!$('overlay').hidden)return close()
+  dialog('ONLINE MATCH','대전을 포기할까요?','지금 나가면 패배로 기록됩니다. 대전은 멈추지 않습니다.',
+    '계속 싸우기',close,'포기하고 나가기')
+}
 $('exit').onclick=()=>{
-  if(mode==='cpu'&&!finished&&!paused)pause()
+  if((mode==='cpu'||mode==='training')&&!finished&&!paused)pause()
+  else if(mode==='online'&&network&&!finished&&$('overlay').hidden)quit()
   else lobby()
 }
 $('full').onclick=async()=>{
@@ -214,72 +344,131 @@ $('full').onclick=async()=>{
   }catch{document.body.classList.toggle('immersive')}
 }
 document.addEventListener('fullscreenchange',()=>$('full').replaceChildren(icon(document.fullscreenElement?'Minimize':'Maximize')))
+// Volume and mute in one place that is within reach everywhere.
 function showSound(){
-  sound=soundOn()
-  $('sound').replaceChildren(icon(sound?'Volume2':'VolumeX'))
-  $('sound').title=sound?'소리 끄기':'소리 켜기'
-  $('sound').setAttribute('aria-label',$('sound').title)
+  const on=soundOn()
+  $('sound').replaceChildren(icon(on?'Volume2':'VolumeX'))
+  $('sound').classList.toggle('off',!on)
 }
-showSound()
+function openMixer(on){
+  $('mixer').hidden=!on
+  $('sound').setAttribute('aria-expanded',on)
+}
+$('mixer').append(soundPanel())
+$('sound').onclick=()=>openMixer($('mixer').hidden)
 window.addEventListener('soundchange',showSound)
-$('sound').onclick=()=>{if(soundOn(!sound))cue('move')}
-$('overlay').firstElementChild.append(soundPanel())
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#mixer,#sound'))openMixer(false)},true)
+// A slider that keeps the focus would also keep the arrow keys and Space.
+$('mixer').addEventListener('pointerup',()=>setTimeout(()=>document.activeElement?.blur()))
 // Every button answers: a step, a yes or a way back. The pad has its own sounds.
 document.addEventListener('click',e=>{
   const button=e.target.closest('button')
-  if(button&&!$('pad').contains(button))cue(button.matches('.accent')?'confirm':button.matches('#back,#exit')?'back':'move')
+  if(button&&!$('pad').contains(button))
+    cue(button.matches('.accent')?'confirm':button.matches('#back,#exit,.close,.exit')?'back':'move')
 },true)
+// Everything works without a mouse: the arrow keys walk through the fighters,
+// Enter goes on to the next choice and answers dialogs. Space is a fighting
+// key, a hand still hammering it must not press a button that just appeared.
+document.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.defaultPrevented)return
+  const at=document.activeElement
+  if(!$('overlay').hidden){
+    if(at!==document.body||e.repeat||e.key!=='Enter'||performance.now()-opened<400)return
+    e.preventDefault()
+    const button=$('confirm').hidden?$('back'):$('confirm')
+    button.click()
+  }else if(mode==='lobby'&&!$('profile').open&&!at.closest('#people,#entry,#invite')){
+    const columns=getComputedStyle($('choices')).gridTemplateColumns.split(' ').length
+    const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[e.key]
+    const next=selectors[picks[picker]-1+step]
+    if(step)e.preventDefault()
+    if(next){next.click();next.focus()}
+    // Enter on any other button means that button.
+    if(e.key!=='Enter'||e.repeat||at!==document.body&&at!==selectors[picks[picker]-1])return
+    e.preventDefault()
+    if(way!=='online'&&picker===0){picker=1;updatePicker();selectors[picks[1]-1].focus()}
+    else if(!$('start').hidden)start()
+  }
+})
 document.addEventListener('visibilitychange',()=>{
   release();last=0
-  if(document.hidden&&mode==='cpu'&&!paused&&!finished)pause()
+  if(document.hidden&&(mode==='cpu'||mode==='training')&&!paused&&!finished)pause()
 })
+window.addEventListener('blur',()=>{if(mode==='cpu'&&!paused&&!finished)pause()})
 window.addEventListener('pageshow',e=>{if(e.persisted)lobby()})
 $('pad').oncontextmenu=e=>e.preventDefault()
+// While one thumb holds the pad, a second finger never produces a click. A
+// browser that sends one after all must not press the button twice.
+let second=null,pressed=-Infinity
+document.addEventListener('pointerdown',e=>{if(!e.isPrimary)second=e.target.closest('button:not(#pad *),a')})
+document.addEventListener('pointerup',e=>{
+  if(e.isPrimary||!second?.contains(document.elementFromPoint(e.clientX,e.clientY)))return
+  second.click()
+  pressed=e.timeStamp
+})
+document.addEventListener('click',e=>{
+  if(!e.isTrusted||!second?.contains(e.target)||e.timeStamp-pressed>500)return
+  e.preventDefault();e.stopImmediatePropagation()
+},true)
 
-// Rebuild a short prediction from the most recent authoritative snapshot.
-// Authoritative health, KO, round state and rematch always come from the server.
-function predict(now){
-  const {state,masks,ping}=network
-  if(state.phase!=='fight')return state
-  const steps=Math.min(10,Math.max(1,Math.round((now-connectionAt+ping/2)*.06)))
-  const s=JSON.parse(JSON.stringify(state)),first=pad.take()
-  for(let n=0;n<steps;n++){
-    const buttons=[...masks]
-    buttons[seat]=n===0?first:pad.mask
-    stepMatch(s,buttons)
-    if(s.phase!==state.phase)return state
-  }
-  return s
-}
 function animate(now){
+  // First, so that one bad frame cannot stop the picture for good.
+  requestAnimationFrame(animate)
   const dt=last?Math.min((now-last)/1000,.2):0
   last=now
   pad.poll()
   if(mode==='lobby'||mode==='online'&&!network){
     match.tick=Math.floor(now*.06)
+    // While the search runs, everyone who might turn up walks past.
+    const parade=mode==='lobby'&&way==='online'&&people.state==='waiting'
     for(const [i,f] of match.fighters.entries()){
-      f.id=picks[i]
+      f.id=players?players[i].fighter:parade&&i===1?1+Math.floor(now/700)%roster.length:picks[i]
       f.frame=1+match.tick%192
     }
     stage.show(match,dt)
-    listen(match,{seat})
-  }else if(mode==='cpu'&&!paused&&!finished){
-    remainder+=dt*60
-    while(remainder>=1&&match.phase!=='over'){
-      stepMatch(match,[pad.take(),cpuInput(match,difficulty)])
-      remainder--
+    listen(match)
+  }else if(mode==='guide'){
+    stage.show(guide.step(dt),dt)
+  }else if(mode==='training'||mode==='cpu'){
+    if(!paused&&!finished)for(let n=pace.ticks(dt);n&&match.phase!=='over';n--){
+      before=keep(match)
+      if(mode==='training')match=room.step(pad.take())
+      else stepMatch(match,[pad.take(),cpuInput(match,difficulty)])
     }
-    stage.show(match,dt)
+    // Also while nothing moves: a canvas that changes its size comes back empty.
+    stage.show(tween(before,match,pace.share),paused?0:dt)
     listen(match,{seat})
     updateHUD(match)
-    if(match.phase==='over')finish(match)
+    if(mode==='training')room.render()
+    else if(match.phase==='over'&&!finished)finish(match)
   }else if(mode==='online'&&network){
-    const s=predict(now)
-    stage.show(s,dt)
-    listen(s,{seat})
-    updateHUD(network.state)
+    // The prediction never runs ahead of the server's word on a round, so it
+    // can feed the bars and the sound as well as the picture.
+    // Packets come all the time. Without them the last ping says nothing.
+    if(!finished&&!silent&&now-heard>1500){
+      silent=true
+      linkState('연결 끊김 · 다시 연결하는 중')
+    }
+    stage.show(present.frame(now),dt)
+    // A match that was given up has no last picture. Its outcome is on already.
+    if(!finished||present.state.phase==='over')listen(present.state,{seat})
+    updateHUD(present.state)
   }
-  requestAnimationFrame(animate)
 }
+const people=createLobby({
+  portrait,cue:ring,fighter:()=>picks[0],ready:go=>primer(document.body,go),onMatch:beginOnline,
+  onUpdate(){
+    if(mode==='lobby')updatePicker()
+    if(mode!=='online')linkState()
+  }
+})
+const guide=createGuidePanel({
+  root:$('guide'),caption:$('demoCaption'),portrait,hear:demonstrate,
+  onPractice(id){choose(id);way='training';beginTraining()}
+})
+const room=createTrainingPanel({root:$('drill'),log:$('inputs'),toggle:$('drillToggle')})
+showSound()
 lobby()
+const chapter=Number(url.searchParams.get('guide'))
+if(roster[chapter-1])study(chapter)
 requestAnimationFrame(animate)

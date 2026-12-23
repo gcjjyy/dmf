@@ -1,17 +1,11 @@
 import { defineConfig } from 'vite'
+import { gamePlugin } from './tools/vite-game.mjs'
+
 export default defineConfig({
-  plugins: [{
-    name:'dmf-duels',
-    async configureServer(server) {
-      const {createDuelServer}=await import('./src/duel-server.js')
-      const duel=createDuelServer()
-      if(server.httpServer)duel.attach(server.httpServer)
-      server.middlewares.use((req,res,next)=>{ if(!duel.handle(req,res))next() })
-    },
-  }],
+  plugins: [gamePlugin()],
   build: {
     rollupOptions: {
-      input: ["index.html", "roster.html", "battle.html"],
+      input: ['index.html', 'lab.html', 'roster.html'],
       output: {
         manualChunks(id) {
           if (id.includes('/node_modules/three/build/')) return 'three'

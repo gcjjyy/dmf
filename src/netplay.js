@@ -1,14 +1,22 @@
-// The invite is public, the player's seat token stays in this closure. Starting
-// with HTTP lets both transports use one seat even if Upgrade fails mid-session.
-export function connect({id,room='',onUpdate,onError}){
+// One seat in a match, the token comes from the lobby. Everything works over
+// HTTP. A WebSocket takes over as soon as one gets through, and comes back by
+// itself after it was lost.
+export function connect({token,ws=true,onUpdate,onError}){
   const WS=globalThis.WebSocket
   const endpoint=new URL('/api/duel',location.href)
-  const wsURL=new URL('/duel',location.href)
-  wsURL.protocol=endpoint.protocol==='https:'?'wss:':'ws:'
-  let token, socket, live=false, closed=false, timer, authTimer
-  let pending=0, sendingInput=false
-  let mask=0,taps=0,seq=0,rematch=false,dirty=false
-  let ping=0,revision=-1,running=false,seen=performance.now(),lastWS=0,lastProbe=0
+  const address=new URL('/duel',location.href)
+  address.protocol=endpoint.protocol==='https:'?'wss:':'ws:'
+  // A reload or a second tab holds the same token. The server follows the page
+  // that came last, so the two never fight over the seat.
+  const page=Math.random().toString(36).slice(2)
+  let closed=false,timer,revision=-1,running=false,decided=false,seen=performance.now()
+  // Changes of buttons are numbered, and every message repeats those the server
+  // has not confirmed. It does not matter which message is lost or overtaken.
+  // Counting from the date keeps a reloaded page ahead of the one before it.
+  let last=Date.now(),mask=0,rematch=false,pending=[]
+  let trips=[]
+  let socket=null,live=false,since=0,guard=0,redial=0,wait=250
+  let polls=0,turn=0
 
   async function post(data,keepalive=false){
     const controller=new AbortController()
@@ -16,156 +24,179 @@ export function connect({id,room='',onUpdate,onError}){
     try {
       const response=await fetch(endpoint,{
         method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(data),cache:'no-store',keepalive,signal:controller.signal
+        body:JSON.stringify({...data,token,page}),cache:'no-store',keepalive,signal:controller.signal
       })
+      if(!response.ok)throw new Error('HTTP '+response.status)
       return await response.json()
     } finally {clearTimeout(timeout)}
   }
-  function release(){
-    if(token)post({op:'leave',token},true).catch(()=>{})
+  function stop(){
+    closed=true
+    for(const id of [timer,guard,redial])clearTimeout(id)
+    window.removeEventListener('pagehide',goodbye)
+    socket?.close()
   }
   function close(){
     if(closed)return
-    closed=true
-    clearTimeout(timer)
-    clearTimeout(authTimer)
-    window.removeEventListener('pagehide',close)
-    release()
-    socket?.close()
+    stop()
+    post({op:'leave'},true).catch(()=>{})
+  }
+  // The page goes away, but perhaps only to come back after a reload.
+  function goodbye(){
+    post({op:'bye',stamp:performance.now()},true).catch(()=>{})
   }
   function fail(message){
     if(closed)return
     close()
     onError(message)
   }
-  function schedule(ms){
-    clearTimeout(timer)
-    if(!closed&&token)timer=setTimeout(send,ms)
+
+  function change(next,tick=0){
+    mask=next
+    pending=[...pending.slice(-23),[++last,tick,next]]
+    return last
+  }
+  function update(){
+    return {op:'update',seq:pending.length?pending[0][0]:last+1,inputs:pending.map(([,tick,mask])=>[tick,mask]),
+      stamp:performance.now(),rematch}
   }
   function receive(msg){
     if(closed)return
     if(msg.error)return fail(msg.error)
     if(!Number.isFinite(msg.revision)||!Array.isArray(msg.masks))return fail('서버 응답을 확인할 수 없습니다.')
+    seen=performance.now()
+    if(typeof msg.stamp==='number')trips=[...trips.slice(-11),Math.max(0,seen-msg.stamp)]
+    // Polls can overtake each other. An older picture must not undo a newer one.
     if(msg.revision<revision)return
     revision=msg.revision
-    seen=performance.now()
-    if(typeof msg.stamp==='number'){
-      const delay=Math.max(0,seen-msg.stamp)
-      ping=ping ? .75*ping+.25*delay : delay
-    }
     running=msg.status==='playing'&&msg.state?.phase!=='over'
     if(running)rematch=false
-    if(msg.status==='left')close()
-    onUpdate({
-      room:msg.room,seat:msg.seat,status:msg.status,state:msg.state,masks:msg.masks,
-      rematch:msg.rematch,transport:live?'ws':'http',ping:Math.round(ping)
-    })
+    pending=pending.filter(([number])=>number>msg.ack)
+    // The server lets go of all buttons when a line breaks. It may have done so
+    // after this page moved on to the next one.
+    if(running&&!pending.length&&msg.masks[msg.seat]!==mask){
+      change(mask)
+      send()
+    }
+    const packet={
+      seat:msg.seat,status:msg.status,state:msg.state,masks:msg.masks,rematch:msg.rematch,ack:msg.ack,ahead:msg.ahead,
+      away:msg.away,result:msg.result,transport:live?'ws':'http',ping:trips.length?Math.round(Math.min(...trips)):0
+    }
+    // The opponent can walk out between two polls, right after the last blow.
+    // Show how the match ended before showing that nobody is there any more.
+    const over=msg.state?.phase==='over',missed=msg.status==='left'&&over&&!decided
+    decided=over
+    if(missed)onUpdate({...packet,status:'playing'})
+    if(closed)return
+    onUpdate(packet)
+    if(msg.status==='left'&&!closed)stop()
   }
-  function command(){
-    const msg={op:'update',mask,taps,seq:++seq,stamp:performance.now(),rematch}
-    taps=0
-    dirty=false
-    return msg
+
+  function schedule(ms){
+    clearTimeout(timer)
+    if(!closed)timer=setTimeout(live?beat:poll,ms)
   }
   async function poll(){
-    // A button edge can overtake a read-only poll, without waiting for a
-    // previous round-trip. Never allow two input changes to race each other.
-    if(sendingInput||(pending&&!dirty))return
-    const priority=dirty
-    if(priority)sendingInput=true
-    pending++
-    const msg=command()
+    // A few may overlap, so that a press does not wait for the answer before.
+    if(polls>3)return schedule(100)
+    const mine=++turn,msg=update()
+    polls++
+    schedule(running?700:2000)
     let data
-    try {
-      data=await post({...msg,token})
-    } catch {
-      if(!live&&!closed){
-        taps|=msg.taps
-        if(performance.now()-seen>8000)fail('서버와 연결이 끊겼습니다. 다시 접속해 주세요.')
-        else schedule(180)
-      }
-      return
-    } finally {
-      pending--
-      if(priority)sendingInput=false
-    }
-    if(live||closed)return
-    receive(data)
-    // The next update carries the latest held mask and all taps accumulated
-    // during this trip, including press and release within a single frame.
-    schedule(dirty?0:Math.max(0,(running?48:350)-(performance.now()-msg.stamp)))
+    try {data=await post(msg)} catch {}
+    polls--
+    if(closed||live)return
+    if(data)receive(data)
+    // The server keeps the seat for ten seconds. Try as long as that.
+    else if(performance.now()-seen>10_000)return fail('서버와 연결이 끊겼습니다. 다시 접속해 주세요.')
+    if(mine===turn&&!live)schedule(data?Math.max(0,(running?48:350)-(performance.now()-msg.stamp)):180)
+  }
+
+  function speak(ping){
+    if(socket.readyState!==WS.OPEN||socket.bufferedAmount>8192)return fallback()
+    socket.send(JSON.stringify({...update(),ping}))
+    // In a match something arrives all the time. A second without any message
+    // is a dead line, and waiting for TCP to notice would cost the round.
+    if(ping&&!guard)guard=setTimeout(fallback,running?800:2500)
+  }
+  // The first measurements come quickly, the picture is timed by them.
+  function beat(){
+    speak(true)
+    if(live)schedule(performance.now()-since<2000?130:running?400:1000)
+  }
+  function send(){
+    if(closed)return
+    if(live)speak(false)
+    else poll()
+  }
+  // Another line. What was pressed is still pressed, so say it again.
+  function moved(){
+    if(mask||pending.length)change(mask)
+  }
+  function hangUp(){
+    clearTimeout(guard)
+    guard=0
+    const old=socket
+    socket=null
+    old?.close()
+  }
+  function again(){
+    clearTimeout(redial)
+    if(!closed)redial=setTimeout(dial,wait)
+    wait=Math.min(8000,wait*2)
   }
   function fallback(){
     if(closed)return
-    clearTimeout(authTimer)
-    live=false
-    const previous=socket
-    socket=null
-    previous?.close()
-    schedule(0)
-  }
-  function send(){
-    if(closed||!token)return
-    if(!live){poll();return}
-    if(socket.readyState!==WS.OPEN||performance.now()-lastWS>3500||socket.bufferedAmount>8192){
-      fallback()
-      return
+    hangUp()
+    if(live){
+      live=false
+      if(performance.now()-since>5000)wait=250
+      moved()
+      poll()
     }
-    const heartbeat=!dirty||performance.now()-lastProbe>=1000
-    if(heartbeat)lastProbe=performance.now()
-    const msg=command()
-    msg.ping=heartbeat
-    socket.send(JSON.stringify(msg))
-    schedule(1000)
+    again()
   }
-  function upgrade(){
-    let ws
-    try {ws=new WS(wsURL)} catch {return}
-    socket=ws
-    authTimer=setTimeout(fallback,3000)
-    ws.onopen=()=>{
-      if(socket===ws&&!closed)ws.send(JSON.stringify({op:'auth',token,stamp:performance.now()}))
+  function dial(){
+    let next
+    try {next=new WS(address)} catch {return}
+    hangUp()
+    socket=next
+    guard=setTimeout(fallback,3000)
+    next.onopen=()=>{
+      if(socket===next)next.send(JSON.stringify({op:'auth',token,page,stamp:performance.now()}))
     }
-    ws.onmessage=e=>{
-      if(closed||ws!==socket)return
+    next.onmessage=e=>{
+      if(closed||socket!==next)return
       let msg
-      try {msg=JSON.parse(e.data)} catch {fallback();return}
-      lastWS=performance.now()
+      try {msg=JSON.parse(e.data)} catch {return fallback()}
+      clearTimeout(guard)
+      guard=0
       if(!live){
         live=true
-        clearTimeout(authTimer)
-        send()
+        since=performance.now()
+        moved()
+        beat()
       }
       receive(msg)
     }
-    ws.onerror=ws.onclose=()=>{if(ws===socket)fallback()}
+    next.onerror=next.onclose=()=>{if(socket===next)fallback()}
   }
-  async function reserve(){
-    const start=performance.now()
-    let msg
-    try {msg=await post({op:'reserve',room,id})}
-    catch {fail('대전 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.');return}
-    token=msg.token
-    if(closed){release();return}
-    if(!token)return fail(msg.error||'방에 참가할 수 없습니다.')
-    receive({...msg,stamp:start})
-    if(closed)return
-    schedule(0)
-    if(msg.canUpgrade)upgrade()
-  }
-  window.addEventListener('pagehide',close)
-  reserve()
+
+  window.addEventListener('pagehide',goodbye)
+  schedule(0)
+  if(ws&&WS)dial()
   return {
-    input(next){
-      if(closed||!Number.isInteger(next)||next<0||next>2047||mask===next)return
-      taps|=next&~mask
-      mask=next
-      dirty=true
+    // From simulation tick `tick` on these buttons are held. Returns the number
+    // that a later `ack` refers to.
+    input(next,tick){
+      if(!Number.isInteger(next)||next<0||next>2047||next===mask)return last
+      const number=change(next,Number.isSafeInteger(tick)&&tick>0?tick:0)
       send()
+      return number
     },
     rematch(){
       if(closed||running)return
-      rematch=dirty=true
+      rematch=true
       send()
     },
     close

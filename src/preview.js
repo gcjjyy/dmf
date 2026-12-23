@@ -36,8 +36,8 @@ function techniqueName(id){
   return move.id==='special'?technique.name:move.id==='guard'?technique.guard:''
 }
 function updateSelection(){
-  $('lab').href='/?fighter='+view.character+'&move='+move.id
-  $('battle').href='/battle.html?fighter='+view.character
+  $('lab').href='/lab.html?fighter='+view.character+'&move='+move.id
+  $('battle').href='/?fighter='+view.character
   const label=techniqueName(view.character)
   $('technique').hidden=!label
   $('technique').textContent=label

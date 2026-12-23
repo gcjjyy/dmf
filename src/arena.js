@@ -104,7 +104,7 @@ export function arena(canvas){
   const dust=ground(), changed=watcher(), quality=governor()
   const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)')
   let w,h,ratio,density,size,sky,roof,theme,shape,fine,framed,mid=0,height=3.5,pan=0
-  let current,last,waited=0,dirty=true,drew=false
+  let current,last,waited=0,dirty=true,drew=false,cover=[0,0]
 
   // Two ways to draw the fighters. The software one stands in while a graphics
   // card restarts, and for good where there is none.
@@ -265,7 +265,7 @@ export function arena(canvas){
     const wide=framing(state,aspect)
     height+=(wide-height)*(cut?1:1-Math.exp(-elapsed*(wide>height?16:7)))
     const near=height*(quiet?1:pushIn(state,aspect))
-    mid+=(center(state,aspect,near)-mid)*(cut?1:1-Math.exp(-elapsed*11))
+    mid+=(center(state,aspect,near,cover)-mid)*(cut?1:1-Math.exp(-elapsed*11))
     const unit=540/near,width=540*aspect
     // Whoever was struck trembles while the blow holds both of them still.
     const tremble=f=>!quiet&&state.stop&&f.frame<2&&(f.move==='hurt'||f.move==='air'||f.move==='ko')?
@@ -346,7 +346,13 @@ export function arena(canvas){
     c.fillRect(-width/2-20,-20,width+40,580)
     c.globalAlpha=1
   }
-  return {show,dispose(){
+  // The share of the width at either side that is hidden from the player.
+  function hide(next){
+    if(next.join()===cover.join())return
+    cover=next
+    dirty=true
+  }
+  return {show,hide,dispose(){
     clearTimeout(chore)
     observer.disconnect()
     canvas.removeEventListener('contextrestored',repaint)

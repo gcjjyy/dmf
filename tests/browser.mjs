@@ -1,10 +1,12 @@
-// node tests/browser.mjs [URL] with installed Playwright Chromium.
+// node tests/browser.mjs [URL] with installed Playwright Chromium. Without an address it starts a server.
 // For headed Mesa use LIBGL_ALWAYS_SOFTWARE=true CHROME_PATH=/path/to/chrome xvfb-run -a node tests/browser.mjs
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { moves } from '../src/motion.js'
+import { host } from './host.mjs'
 
-const url = process.argv[2] ?? 'http://dmf.oscc.kr'
+const own = process.argv[2] ? null : await host()
+const url = new URL('/lab.html', process.argv[2] || own.url).href
 const executablePath = process.env.CHROME_PATH
 const fallback = process.env.NO_WEBGL === '1'
 const args = executablePath
@@ -16,6 +18,16 @@ const errors = []
 
 async function open(width, height, mobile = false) {
   const page = await browser.newPage({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile })
+  // Where the three axes of the orientation gizmo end. Its pixels are no good
+  // for a comparison: Chrome soon draws a canvas that is read without the GPU.
+  await page.addInitScript(() => {
+    const { lineTo } = CanvasRenderingContext2D.prototype
+    window.axes = []
+    CanvasRenderingContext2D.prototype.lineTo = function (x, y) {
+      if (this.canvas.id === 'axis') window.axes = [...window.axes, x.toFixed(2), y.toFixed(2)].slice(-6)
+      lineTo.call(this, x, y)
+    }
+  })
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()) })
   page.on('response', res => { if (res.status() >= 400) errors.push(res.status() + ' ' + res.url()) })
@@ -112,23 +124,23 @@ try {
   console.log('Target hit, miss, overlays and shortcuts OK')
 
   // The orientation gizmo only changes when the 3D camera turns.
-  const axis = () => page.locator('#axis').evaluate(el => el.toDataURL())
-  const before = await axis()
+  const before = await page.evaluate(() => String(axes))
+  assert.equal(before.split(',').length, 6)
   const { x, y, width, height } = await page.locator('#scene').boundingBox()
   await page.mouse.move(x + width / 2, y + height / 2)
   await page.mouse.down()
   await page.mouse.move(x + width * .7, y + height / 2, { steps: 3 })
   await page.mouse.up()
-  await page.waitForFunction(old => document.getElementById('axis').toDataURL() !== old, before)
+  await page.waitForFunction(old => String(axes) !== old, before)
   await page.click('#reset')
-  await page.waitForFunction(old => document.getElementById('axis').toDataURL() === old, before)
+  await page.waitForFunction(old => String(axes) === old, before)
   console.log('Camera rotation and reset OK')
   await page.close()
 
   const mobile = await open(390, 844, true)
   await mobile.locator('#motions button').nth(5).tap()
   await mobile.tap('#active')
-  assert.equal(await mobile.textContent('#title'), '하이 킥')
+  assert.equal(await mobile.textContent('#title'), '하이킥')
   assert.equal(Number(await mobile.textContent('#current')), moves[5].active[0])
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await mobile.tap('#expand')
@@ -143,4 +155,5 @@ try {
   console.log('Mobile taps, expanded view, horizontal fit and browser errors OK')
 } finally {
   await browser.close()
+  await own?.close()
 }

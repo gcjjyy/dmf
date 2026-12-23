@@ -78,8 +78,9 @@
   /* The bar an iPhone draws there would cross the letters. */
   [data-input=touch] :is(#skillCue,.call-verdict){--bar:calc(env(safe-area-inset-bottom)*.75)}
   [data-input=touch] .call-verdict{padding-bottom:max(2.6cqh,var(--bar))}
-  [data-input=touch] :is(#skillCue,.brief){--in:calc(var(--cell)*3 + var(--gap)*2 + max(var(--side),env(safe-area-inset-left),env(safe-area-inset-right)) + 18px)}
+  [data-input=touch] :is(#skillCue,.brief,#inputs){--in:calc(var(--cell)*3 + var(--gap)*2 + max(var(--side),env(safe-area-inset-left),env(safe-area-inset-right)) + 18px)}
   [data-input=touch] #skillCue{inset:auto var(--in) max(3%,var(--bar))}
+  [data-input=touch] #inputs{inset-inline:var(--in)}
   [data-input=touch] #skillCue .side0{left:0}
   [data-input=touch] #skillCue .side1{right:0}
 }

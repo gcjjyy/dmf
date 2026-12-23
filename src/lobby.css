@@ -1,0 +1,364 @@
+/* The online tab, the list of people, sign-in, the account button, the profile
+   card and the challenge banner. battle.css holds the tokens and the page. */
+/* White on the orange is too faint for small words, they are written in ink. */
+:root{--aside:clamp(356px,30vw,512px);--inset:#10101d;--rise:#24243a;--ink:#151727}
+:is(#people,#account,#profile,#invite) .face{display:block;flex:none;overflow:hidden;border-radius:6px;background:var(--tone,#393a53)}
+.face>img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 12%}
+:is(#people,#profile) .state{display:inline-flex;align-items:center;gap:7px;color:var(--muted);white-space:nowrap}
+:is(#people,#profile) .state:before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:var(--dot,#6f6d88)}
+:is(#people,#profile) [data-state=waiting]{--dot:var(--one);color:var(--light)}
+:is(#people,#profile) [data-state=idle]{--dot:var(--two)}
+:is(#people,#profile) [data-state=solo]{--dot:#b4a3ea}
+/* The label faces have no Korean letters. Without this the system picks a font. */
+#linkState{font-family:monospace,'Noto Sans KR Variable',sans-serif}
+.spoken{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Online is the main way to play, so its tab is wider and keeps its own colour
+   while another one is open. */
+.modes button{font-size:13px;gap:6px}
+.modes #online{flex:1.8;font-size:15px;font-weight:800;color:var(--light);background:var(--rise)}
+.modes #online svg{color:var(--one)}
+.modes #online[aria-pressed=true]{background:var(--one);color:var(--ink)}
+.modes #online[aria-pressed=true] svg{color:inherit}
+.modes #cpu{flex:1.15}
+.modes #training svg,.modes #cpu svg{width:16px;height:16px}
+
+/* The grid steps back for the people. Signed in the list takes what is left,
+   signed out the form has a fixed height and the grid takes the rest. */
+[data-way=online] #choices{flex:none;min-height:0;max-height:none;gap:7px;--bar:22px;--tile:clamp(62px,8.6dvh,92px);height:calc(3*var(--tile) + 14px);grid-template:repeat(3,minmax(0,1fr))/repeat(4,minmax(0,1fr))}
+[data-way=online]:has(#entry:not([hidden])) #choices{flex:1 1 0;min-height:158px;max-height:290px}
+[data-way=online] #choices span{font-size:clamp(11.5px,.86vw,14px)}
+[data-way=online] #choices i{font-size:13px;padding:2px 6px 3px 5px}
+/* Until the script has run, the markup shows what belongs to the other tabs. */
+#picker:not([data-way]) :is(#sides,#difficulty,#start){visibility:hidden}
+/* It stays in its place when the tabs above change. */
+#start{margin-top:auto}
+#start>*{pointer-events:none}
+#start.busy{padding:0 18px;box-shadow:inset 0 0 0 2px var(--one)}
+#start.busy span{white-space:normal;line-height:1.25;font-size:.86em;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+[data-way=online] #people[data-link=down]~#start{opacity:.6}
+
+/* People */
+#people{flex:1 1 0;min-height:176px;display:flex;flex-direction:column}
+#people h2{display:flex;align-items:baseline;gap:8px;font-size:clamp(16px,1.2vw,20px);font-weight:820;margin-bottom:8px}
+#people h2 b{font:italic 900 1.3em/1 var(--display);color:var(--two);letter-spacing:0}
+#people ul{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#4a4964 transparent;margin:0;padding:4px;list-style:none;background:var(--inset);border:1px solid var(--line);border-radius:9px}
+#people .person{width:100%;height:48px;display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:11px;padding:0 11px 0 6px;text-align:left;font-weight:500}
+#people .person:hover{background:#ffffff0f}
+#people .person:focus-visible{outline-offset:-3px}
+/* The view must not follow one person who moves through the list. */
+#people li:focus-within{overflow-anchor:none}
+#people .face{width:36px;height:36px}
+#people .about{min-width:0;line-height:1.28}
+#people .about span{display:flex;align-items:center;gap:7px}
+#people .about b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:760}
+#people small{display:block;font-size:12.5px;color:var(--muted)}
+#people .state{font-size:12.5px}
+#people .tag{flex:none;font-style:normal;font-size:11px;line-height:1;font-weight:850;color:var(--ink);background:var(--one);padding:3px 8px;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%)}
+#people .note{padding:12px 2px 0;color:var(--muted);font-size:14px;word-break:keep-all}
+#people .note button{height:40px;padding:0 18px;margin-top:12px;background:#393951;color:var(--light)}
+
+/* Sign in and sign up */
+#entry{flex:none;display:flex;flex-direction:column}
+#entry .why{font-size:14px;color:var(--light);word-break:keep-all}
+#entry .count{font-size:13px;color:var(--muted);margin-top:2px}
+#entry .count b{font:italic 900 16px/1 var(--display);color:var(--two);letter-spacing:0;padding-right:2px}
+#entry .ops{display:flex;gap:2px;margin:11px 0 12px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--inset)}
+#entry .ops button{flex:1;height:34px;font-size:14px;color:var(--muted)}
+#entry .ops [aria-pressed=true]{color:white;background:#393a53}
+#entry form{display:flex;flex-direction:column}
+#entry .line{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:5px;font-size:13px;font-weight:680}
+#entry .line small{font-size:12.5px;font-weight:500;color:var(--muted)}
+#entry input{width:100%;height:42px;padding:0 12px;font:500 16px/1 'Noto Sans KR Variable',sans-serif;letter-spacing:-.01em;color:var(--light);background:var(--inset);border:1px solid #ffffff40;border-radius:7px;user-select:text}
+#entry input:focus{outline:2px solid var(--two);outline-offset:0;border-color:transparent}
+#entry input[aria-invalid=true]{border-color:#ff8a6b}
+#entry .secret{position:relative;order:0}
+#entry .secret input{padding-right:46px}
+#entry .reveal{position:absolute;right:0;top:0;width:44px;height:42px;color:var(--muted)}
+#entry form>input{margin-bottom:11px}
+#entry .below{display:grid;margin:8px 0 12px;line-height:1.45;word-break:keep-all}
+#entry .below>*{grid-area:1/1}
+#entry .advice{font-size:12.5px;color:var(--muted)}
+#entry .advice.away{visibility:hidden}
+#entry .error{font-size:13.5px;font-weight:640;color:#ff9d80}
+#entry .go{flex:none;margin-top:auto;height:clamp(48px,7dvh,70px);gap:14px;font-weight:840;font-size:clamp(17px,1.45vw,23px);background:linear-gradient(113deg,#ff562b 72%,#fb4825 72% 78%,#ff5728 78% 81%,#fa4321 81%)}
+#entry .go svg{width:24px;height:24px}
+#entry .go:hover{filter:brightness(1.12)}
+#entry [aria-busy] .go{opacity:.6}
+
+/* My own name in the header. During a match it would only be in the way. */
+nav{min-width:0}
+nav>*{flex:none}
+#account{flex:0 1 auto;min-width:34px;max-width:260px;gap:8px;padding:0 11px 0 4px;overflow:hidden}
+#account .face{width:26px;height:26px;border-radius:5px}
+#account b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:760}
+#account small{flex:none;font-size:12px;font-weight:560;color:var(--muted)}
+.playing #account{display:none}
+
+/* The card of one person */
+#profile{position:fixed;inset:0;z-index:20;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:16px;border:0;color:inherit;background:#0e0a1cb8}
+#profile[open]{display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center}
+/* Opened with the keyboard, the sound settings would lie above the card. */
+body:has(#profile[open]) #mixer{display:none}
+#profile .sheet{position:relative;display:flex;flex-direction:column;width:min(100%,480px);max-height:min(100%,720px);padding:26px;background:var(--panel);border:1px solid #ffffff26;border-radius:14px;box-shadow:0 12px 52px #09071977}
+#profile .cross{position:absolute;right:12px;top:12px;width:38px;height:38px;color:var(--muted)}
+#profile .cross:hover{background:#ffffff12;color:var(--light)}
+#profile .person{display:flex;align-items:center;gap:20px;padding:0 34px 0 6px}
+#profile .person>div{min-width:0}
+#profile .person .face{width:88px;height:88px;transform:skew(-8deg);border:3px solid #f7f3f9;box-shadow:3px 3px #0d0c18;border-radius:5px}
+#profile .person .face img{transform:skew(8deg) scale(1.16)}
+#profile h2{font-size:27px;line-height:1.25;font-weight:900;letter-spacing:-.05em;overflow-wrap:anywhere}
+#profile .person p{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:5px;font-size:14px;color:var(--muted)}
+#profile dl{display:grid;grid-template-columns:repeat(3,1fr);margin:22px 0 0;border-block:1px solid var(--line)}
+#profile dl div{display:flex;align-items:baseline;justify-content:center;gap:9px;padding:12px 0 11px}
+#profile dl div+div{border-left:1px solid var(--line)}
+#profile dt{font-size:13px;color:var(--muted)}
+#profile dd{margin:0;font:italic 900 32px/1 var(--display);letter-spacing:0}
+#profile .recent{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;margin-top:18px}
+#profile h3{margin:0 0 6px;font-size:15px;font-weight:800}
+#profile ol{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#4a4964 transparent;margin:0 -8px 0 0;padding:0 8px 0 0;list-style:none}
+#profile li{display:grid;grid-template-columns:34px auto minmax(0,1fr) auto;align-items:center;gap:11px;height:50px}
+#profile li+li{border-top:1px solid #ffffff12}
+#profile em{font-style:normal;font-size:13px;line-height:1;font-weight:850;text-align:center;padding:5px 0;color:var(--muted);background:#393951;clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%)}
+#profile em.won{color:var(--ink);background:var(--one)}
+#profile .pair{display:flex;gap:3px}
+#profile .pair .face{width:30px;height:30px}
+#profile .foe,#profile .score{min-width:0;line-height:1.3}
+#profile .foe b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:720}
+#profile li small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
+#profile .score{text-align:right;font-size:12.5px;color:var(--muted)}
+#profile .score b{font:italic 900 19px/1 var(--display);letter-spacing:.02em;color:var(--light)}
+#profile .remark{font-size:14px;color:var(--muted)}
+#profile .remark:empty{display:none}
+#profile .act{display:grid;gap:8px;margin-top:20px}
+#profile .act button{height:50px;font-size:16px;font-weight:800;gap:10px}
+#profile .act .accent{color:var(--ink)}
+#profile .act .accent:disabled{background:#393951;opacity:1;color:#a5a3bd}
+#profile .act .exit{height:42px;font-size:14px;background:#393951}
+#profile .act button:not(:disabled):hover{filter:brightness(1.15)}
+#profile .reason{text-align:center;font-size:13.5px;color:var(--muted)}
+
+/* Challenges and messages float under the header, over the middle of the stage. */
+#invite{position:fixed;z-index:30;top:calc(var(--head) + 10px);left:50%;transform:translateX(-50%);width:min(470px,calc(100vw - 2*var(--g)));display:grid;gap:8px;justify-items:center;pointer-events:none}
+.lobby #invite,.studying #invite{left:calc(50% - var(--aside)/2)}
+#invite>*{pointer-events:auto;background:#1b1a30;border:1px solid #ffffff30;border-radius:9px;box-shadow:0 8px 30px #09071999}
+#invite .challenge{position:relative;overflow:hidden;width:100%;display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:13px;align-items:center;padding:12px 12px 15px}
+#invite .face{width:52px;height:52px}
+#invite .about{min-width:0;line-height:1.3;display:grid;justify-items:start}
+#invite em{font-style:normal;font-size:11.5px;line-height:1;font-weight:850;color:var(--ink);background:var(--two);padding:3px 9px 4px;clip-path:polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%);margin-bottom:3px}
+#invite b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:17px;font-weight:850}
+#invite small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--muted)}
+#invite .answers{display:flex;gap:7px}
+#invite button{height:44px;padding:0 17px;font-size:15px;background:#393951}
+#invite button.accent{background:var(--one);color:var(--ink);padding:0 21px}
+#invite button:hover{filter:brightness(1.15)}
+#invite .fuse{position:absolute;inset:auto 0 0;height:4px;background:var(--one);transform-origin:left}
+#invite .notice{padding:11px 18px;font-size:14.5px;text-align:center;word-break:keep-all}
+/* A match goes on behind it. There it hangs below the health bars and the clock,
+   which grow with the window as hud.css says, and is flat enough for the sky
+   above the heads. A dialog needs that place, then it moves back up. */
+.playing:has(#overlay[hidden]) #invite{font-size:clamp(10px,min(1.25vw,1.9dvh),20px);top:calc(var(--head) + 7.4em)}
+.playing #invite .challenge{grid-template-columns:38px minmax(0,1fr) auto;gap:10px;padding:6px 7px 9px}
+.playing #invite .face{width:38px;height:38px}
+.playing #invite .about{grid-template-columns:auto minmax(0,1fr);gap:0 7px;align-items:center;line-height:1.25}
+.playing #invite b{grid-area:1/1/2/3}
+.playing #invite em{grid-area:2/1;margin:0}
+.playing #invite small{grid-area:2/2}
+.playing #invite button{height:38px}
+@media(orientation:portrait){
+  .playing:has(#overlay[hidden]) #invite{font-size:clamp(10px,2.2vw,17px);top:calc(var(--head) + 8.6em)}
+}
+/* On a tall phone there is room below the combos as well. On all others upright
+   the heads come first. */
+@media(max-aspect-ratio:1/2) and (min-height:700px){
+  .playing:has(#overlay[hidden]) #invite{top:calc(var(--head) + 17.4em)}
+}
+/* One line is all that fits between the clock and the heads. */
+@media(orientation:landscape) and (max-height:540px){
+  .playing:has(#overlay[hidden]) #invite{top:calc(var(--head) + 7em);width:min(520px,calc(100vw - 240px))}
+  .playing #invite .challenge{grid-template-columns:30px minmax(0,1fr) auto;padding:3px 5px 7px}
+  .playing #invite .face{width:30px;height:30px}
+  .playing #invite .about{grid-template-columns:auto auto minmax(0,1fr)}
+  .playing #invite b{grid-area:1/2}
+  .playing #invite em{grid-area:1/1}
+  /* All of it or nothing, never half a letter: what does not fit next to the
+     empty item wraps out of sight. */
+  .playing #invite small{grid-area:1/3;display:flex;flex-wrap:wrap;height:1.25em}
+  .playing #invite small:before{content:'';height:100%}
+  .playing #invite button{height:34px}
+}
+/* The bars of a browser make a phone lower still. Then the pad reaches up beside
+   the banner, and a kick must not hit its buttons. */
+@media(max-height:335px) and (orientation:landscape){
+  .playing:has(#overlay[hidden]) #invite{width:min(520px,calc(100vw - 352px))}
+  .playing #invite .about{grid-template-columns:minmax(0,1fr)}
+  .playing #invite b{grid-area:1/1}
+  .playing #invite :is(em,small){display:none}
+}
+@media(max-height:335px) and (max-width:620px) and (orientation:landscape){
+  .playing #invite .face{display:none}
+  .playing #invite .challenge{grid-template-columns:minmax(0,1fr) auto}
+}
+
+/* Fingers need room, also on the other two tabs. */
+@media(pointer:coarse){
+  #sides button,#difficulty button{min-width:44px;min-height:34px}
+  #choices{min-height:132px}
+}
+/* Practice keeps a column for its settings where there is room for one. */
+@media(min-width:1101px) and (min-height:541px){
+  .drilling #invite{left:calc(50% - clamp(300px,23vw,360px)/2)}
+}
+/* Short windows */
+@media(max-height:740px){
+  .modes button{height:34px}
+  #entry .ops{margin:7px 0 8px;padding:2px}
+  #entry .line{margin-bottom:3px}
+  #entry input,#entry .reveal{height:38px}
+  #entry form>input{margin-bottom:8px}
+  #entry .below{margin:6px 0 9px}
+}
+@media(min-height:541px) and (max-height:660px) and (min-width:821px){
+  [data-way=online] #choices{--tile:50px;--bar:19px}
+  [data-way=online]:has(#entry:not([hidden])) #choices{min-height:96px}
+  [data-way=online]:has(#entry:not([hidden])) .picker-title{display:none}
+  #people h2{margin-bottom:5px}
+}
+@media(max-width:1010px){
+  :root{--aside:326px}
+}
+
+/* Phones held upright: the list needs the room more than the stage does. */
+@media(max-width:820px) and (orientation:portrait){
+  :root{--aside:0px}
+  nav button,nav a{min-width:34px;height:34px}
+  #study,#gallery{width:34px}
+  #account{padding:0 9px 0 3px}
+  #account small{display:none}
+  /* The clock of a search that goes on next to everything else comes first. */
+  #linkState{flex-shrink:99;font-family:'Noto Sans KR Variable',sans-serif;font-variant-numeric:tabular-nums;line-height:1.35;word-break:keep-all}
+  :is(.drilling,.studying) .brand:has(+#linkState:not([hidden])){display:none}
+  #linkState:not([hidden])~nav #account{padding-right:3px}
+  #linkState:not([hidden])~nav b{display:none}
+  .modes button{height:34px}
+  .modes #online{font-size:14px}
+  .lobby main:has(#picker[data-way=online]){grid-template-rows:minmax(0,1fr) clamp(446px,66%,640px)}
+  .lobby main:has(#entry:not([hidden])){grid-template-rows:minmax(0,1fr) 620px}
+  .lobby main:has(#entry:not([hidden])) #movesInfo{display:none}
+  [data-way=online] #choices{--tile:clamp(56px,7dvh,92px);--bar:20px;gap:6px}
+  [data-way=online] #choices span{font-size:11.5px}
+  [data-way=online] #choices i{font-size:11px;padding:2px 5px}
+  #people{min-height:150px}
+  #people h2{font-size:15px;margin-bottom:6px}
+  #people .person{height:44px}
+  #people .face{width:32px;height:32px}
+  #people .person{grid-template-columns:32px minmax(0,1fr) auto;gap:10px}
+  #entry .ops{margin:8px 0 9px}
+  #entry .go{height:46px;font-size:16px}
+  #invite .challenge{gap:10px;grid-template-columns:44px minmax(0,1fr) auto;padding:10px 10px 13px}
+  #invite .face{width:44px;height:44px}
+  #invite button,#invite button.accent{padding:0 14px}
+  /* Below the place of the banner, or a challenge would cover the way out. */
+  #profile{padding:calc(var(--head) + 104px) 13px 13px}
+  #profile .sheet{padding:18px 16px}
+  #profile .cross{right:8px;top:8px}
+  #profile .person{gap:16px}
+  #profile .person .face{width:72px;height:72px}
+  #profile h2{font-size:23px}
+  #profile dl{margin-top:16px}
+  #profile dl div{padding:9px 0 8px}
+  #profile dd{font-size:27px}
+  #profile .recent{margin-top:14px}
+  #profile li{grid-template-columns:32px auto minmax(0,1fr) auto;gap:9px;height:46px}
+  #profile .pair .face{width:27px;height:27px}
+  #profile .act{margin-top:14px}
+  #profile .act .accent{height:46px}
+}
+@media(max-height:799px) and (max-width:820px) and (orientation:portrait){
+  .lobby main:has(#entry:not([hidden])){grid-template-rows:minmax(0,1fr) 392px}
+  [data-way=online]:has(#entry:not([hidden])) :is(.picker-title,#choices){display:none}
+}
+@media(max-height:740px) and (max-width:820px) and (orientation:portrait){
+  [data-way=online] #choices{--tile:46px;--bar:17px;gap:5px}
+  [data-way=online] #choices span{font-size:11px}
+  #people{min-height:140px}
+  #people h2{margin-bottom:4px}
+  #people .person{height:38px}
+  #people .face{width:28px;height:28px}
+  #people .person{grid-template-columns:28px minmax(0,1fr) auto}
+  #people .about{line-height:1.2}
+  #people .about b{font-size:14px}
+  #people small,#people .state{font-size:11.5px}
+  #start{height:40px}
+}
+
+@media(max-width:379px) and (orientation:portrait){
+  /* Leaving for the gallery would end the search anyway. */
+  .lobby #linkState:not([hidden])~nav #gallery{display:none}
+  /* The name of the fighter says the same. */
+  .playing #invite .face{display:none}
+  .playing #invite .challenge{grid-template-columns:minmax(0,1fr) auto;padding-left:11px}
+}
+@media(max-width:340px) and (orientation:portrait){
+  #account{padding-right:3px}
+  #account b,.playing .brand{display:none}
+  .lobby main:has(#entry:not([hidden])){grid-template-rows:minmax(0,1fr) 410px}
+  #entry .why{font-size:13px}
+}
+
+/* Phones on their side: the fighters move next to the list. The tabs and the
+   start button stay where they are on the other two tabs. */
+@media(max-height:540px) and (orientation:landscape){
+  :root{--aside:min(38vw,325px)}
+  nav button,nav a{height:34px}
+  .modes button{height:34px;font-size:12px}
+  .modes #online{font-size:13px}
+  .modes svg{display:none}
+  #start{height:36px}
+  .lobby main:has(#picker[data-way=online]){--aside:min(66vw,580px);grid-template-columns:minmax(0,1fr) var(--aside)}
+  .lobby main:has(#picker[data-way=online]) #studyMore{display:none}
+  #picker[data-way=online]{display:grid;gap:6px 10px;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr) minmax(0,.98fr)}
+  [data-way=online] .modes{grid-area:1/2}
+  [data-way=online] .picker-title{grid-area:1/1}
+  [data-way=online] #choices{grid-area:2/1/-1/1;height:auto;gap:5px;--bar:18px}
+  [data-way=online]:has(#entry:not([hidden])) #choices{min-height:0;max-height:none}
+  [data-way=online] #choices span{font-size:11px}
+  #people,#entry{grid-area:2/2/4/2;min-height:0}
+  #entry{grid-row-end:-1}
+  [data-way=online] #start{grid-area:4/2}
+  #people h2{font-size:14px;margin-bottom:4px}
+  #people .person{height:38px;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;padding:0 8px 0 5px}
+  #people .face{width:28px;height:28px}
+  #people .about{line-height:1.2}
+  #people .about b{font-size:13.5px}
+  #people small,#people .state{font-size:11.5px}
+  #people .note{padding-top:8px;font-size:13px}
+  #entry .why{font-size:12.5px}
+  #entry .count{font-size:12px;margin:0}
+  #entry .ops{margin:5px 0;padding:2px}
+  #entry .ops button{height:34px;font-size:13px}
+  #entry .line{font-size:12px;margin-bottom:1px}
+  #entry .line small{font-size:11.5px}
+  #entry input,#entry .reveal{height:34px}
+  #entry form>input{margin-bottom:4px}
+  #entry .below{margin:4px 0 5px;line-height:1.35}
+  #entry .advice{font-size:11.5px}
+  #entry .error{font-size:12.5px}
+  #entry .go{height:36px;font-size:14px}
+  #invite{top:calc(var(--head) + 6px)}
+  .lobby #invite{left:8px;transform:none;justify-items:start}
+  #invite .challenge{gap:10px;grid-template-columns:40px minmax(0,1fr) auto;padding:7px 8px 10px}
+  #invite .face{width:40px;height:40px}
+  #invite button{height:38px}
+  #profile{padding:8px}
+  #profile .sheet{display:grid;grid-template:auto auto 1fr/minmax(0,.8fr) minmax(0,1fr);gap:0 20px;width:min(100%,760px);padding:16px 18px}
+  #profile .person{padding:0}
+  #profile .person .face{width:60px;height:60px}
+  #profile h2{font-size:20px}
+  #profile dl{margin-top:12px}
+  #profile dl div{padding:7px 0 6px}
+  #profile dd{font-size:24px}
+  #profile .recent{grid-area:1/2/-1/2;margin:0}
+  #profile .act{align-self:end;margin-top:12px}
+  #profile .act button{height:42px;font-size:15px}
+}

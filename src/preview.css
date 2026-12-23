@@ -13,7 +13,7 @@
 .roster aside{display:flex;flex-direction:column;padding:clamp(18px,3.45dvh,40px) var(--gap);gap:clamp(15px,2.4dvh,25px)}
 .roster-title{display:flex;align-items:center;gap:10px}
 .roster-title h2{font-size:clamp(18px,1.42vw,24px)}
-.count{font:700 17px/1 Barlow,sans-serif;letter-spacing:.04em;background:#f0f1f4;color:#535966;border-radius:5px;padding:3px 7px}
+.count{font:700 17px/1 var(--display);letter-spacing:.04em;background:#f0f1f4;color:#535966;border-radius:5px;padding:3px 7px}
 .key-tip{display:flex;align-items:center;gap:3px;margin-left:auto;font-size:12px;font-weight:550;color:#636977}
 .key-tip kbd{padding:2px 5px;color:#474d5a}
 .key-tip kbd+kbd{margin-right:4px}
@@ -32,7 +32,7 @@
 #fighters img{display:block;position:absolute;bottom:var(--bar);height:calc(100% - var(--bar));width:100%;object-position:50% 20%;object-fit:cover;transition:transform .2s ease;transform-origin:center bottom}
 #fighters button:after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #15192f14;pointer-events:none}
 #fighters span{display:grid;place-items:center;position:absolute;inset:auto 0 0;height:var(--bar);background:#f5f6f8;font-size:clamp(13px,1.06vw,17px);font-weight:720;line-height:1.05;letter-spacing:-.035em}
-#fighters em{position:absolute;top:7px;left:9px;font:italic 750 14px/1 Barlow,sans-serif;color:#10131bc4;letter-spacing:.01em;text-shadow:0 1px 2px #ffffff5c}
+#fighters em{position:absolute;top:7px;left:9px;font:italic 750 14px/1 var(--display);color:#10131bc4;letter-spacing:.01em;text-shadow:0 1px 2px #ffffff5c}
 #fighters svg{display:none}
 #fighters [aria-pressed=true]{box-shadow:0 3px 9px #ef47162b}
 #fighters [aria-pressed=true]:after{box-shadow:inset 0 0 0 3px var(--accent)}
@@ -162,7 +162,7 @@
 #lineup button:hover{background:#fff2;box-shadow:inset 0 0 0 2px #adb6c2}
 #lineup button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
 #lineup span{display:flex;align-items:center;gap:8px;height:14%;font-size:clamp(12px,1.14vw,20px);font-weight:780;line-height:1}
-#lineup i{font:italic 700 1.17em/1 Barlow,sans-serif;letter-spacing:.02em;color:#707783}
+#lineup i{font:italic 700 1.17em/1 var(--display);letter-spacing:.02em;color:#707783}
 #lineup button[aria-pressed=true] i{color:var(--accent)}
 @media(max-width:780px){
   #compare{height:30px;font-size:12px;gap:5px;margin-left:13px;padding:0 9px}

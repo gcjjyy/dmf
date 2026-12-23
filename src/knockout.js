@@ -23,10 +23,10 @@ const struck=new Set(['air','down','rise'])
 // Nobody can act any more, so the match itself tells what comes next, and the
 // rules of the camera where it will be seen: tick by tick the highest point of
 // both fighters and what they take, left and right, at head height and below.
-function ahead(s,aspect,until,still){
+function ahead(s,aspect,until,still,cover){
   const run=structuredClone(s),film=[]
   while(!film.length||run.phase==='round'&&run.timer>until){
-    const height=framing(run,aspect)*(still?1:pushIn(run,aspect)),eye=center(run,aspect,height)
+    const height=framing(run,aspect)*(still?1:pushIn(run,aspect)),eye=center(run,aspect,height,cover)
     film.push(run.fighters.map(f=>{
       // Whoever wins a trade may be sent to the floor as well, head up at first,
       // and get up again before the call is over.
@@ -45,10 +45,10 @@ function ahead(s,aspect,until,still){
 // Everything is measured from the middle of the stage, in heights of the stage.
 // `until` is the timer that ends the call, `taken` what else stands at the left and
 // at the right edge: how far it reaches in, and down. `still` says that the camera
-// does not move in. The answer has the size of the letters, their upper edge and
+// does not move in, `cover` what the camera knows of the pad. The answer has the size of the letters, their upper edge and
 // the inner edges of K. and O., at first and after they have given way.
-export function knockout(s,aspect,until,{taken=[[0,0],[0,0]],still=false}={}){
-  const film=ahead(s,aspect,until,still),all=film.flat()
+export function knockout(s,aspect,until,{taken=[[0,0],[0,0]],still=false,cover}={}){
+  const film=ahead(s,aspect,until,still,cover),all=film.flat()
   const free=y=>taken.map(([wide,low],i)=>(low>y?aspect/2-wide:aspect/2)*(i?1:-1))
   function plan(y,part='head'){
     const [a,b]=free(y),[p,q]=film[0].map(f=>f[part]).sort((f,g)=>f[0]-g[0]),from=[p[0],Math.max(p[1],q[1])]

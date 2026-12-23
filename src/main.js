@@ -15,7 +15,7 @@ const character=fighterId(location.href)
 const moves=[...movesFor(character)]
 if(character){
   moves.push({...specialMove,name:techniques[character-1].name})
-  $('battle').href='/battle.html?fighter='+character
+  $('battle').href='/?fighter='+character
   $('specialKey').hidden=false
   $("roster").href+="?fighter="+character
   $("roster").lastChild.textContent=roster[character-1].name
