@@ -48,7 +48,8 @@ function* edges({song,shift,voice}){
   yield* repertoire({song,shift:shift+higher,voice,level:2},['B'])
 }
 
-export function player(desk){
+// `bout` is the number of the first match, which decides about its song.
+export function player(desk,{bout=0}={}){
   const {ctx}=desk
   let take=null,scene=null,pair=null,tension=1,bands=[]
 
@@ -128,7 +129,8 @@ export function player(desk){
       if(name==='fight'){
         const key=[...ids].sort((a,b)=>a-b).join(),same=scene===name&&pair?.key===key
         if(same&&!lead)return
-        const {song,shift,lead:voice}=pairing(ids),bar=240/song.bpm,count=Math.ceil(lead/bar-.05)
+        if(!same&&pair)bout++
+        const {song,shift,lead:voice}=pairing(ids,bout),bar=240/song.bpm,count=Math.ceil(lead/bar-.05)
         // Every round goes on with the section after the one that was cut off.
         const order=same?follow(song,take.order,1):0
         pair={key,song,shift,voice:leads[voice]}

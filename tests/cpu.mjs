@@ -148,6 +148,29 @@ assert.ok(rounds(1,()=>partners.drum(),14)>.5,'drumming on the jab against norma
 // The next idea is to jump in and throw whoever waits behind the guard.
 assert.ok(rounds(1,()=>partners.pounce(),14)>.5,'jumping in for a throw against normal')
 
+// Somebody dashes in for a low kick and a sweep. Whoever has blocked the kick on
+// his knees is still down there when the sweep comes. Not to see it coming is no
+// reason to get up.
+// Hard mostly stops the dash itself.
+for(const [level,often] of [[1,20],[2,5]]){
+  let held=0,rose=0
+  for(let k=0;k<12;k++){
+    const s=createMatch(1+k,1+(k*5+3)%12,{drill:true}),mind=cpu(level,k)
+    for(let t=0,beat=0,low=false;t<3000;t++){
+      const [me,foe]=s.fighters,tall=foe.move==='guard'&&!foe.low
+      if(beat||Math.abs(foe.x-me.x)<2.3)beat=(beat+1)%64
+      const ahead=foe.x>me.x?R:L,kick=beat>14&&beat<18?bits.front:beat>20&&beat<24?bits.high:0
+      stepMatch(s,[kick?bits.down|kick:beat<3||beat===5||beat===6?ahead:0,mind(s,1)])
+      for(const e of s.fx)if(e.tick===s.tick&&!e.attacker){
+        if(e.type==='block'&&e.move==='lowkick')low=true
+        else if(e.move==='sweep'&&low){low=false;if(e.type==='block')held++;else if(tall)rose++}
+        else low=false
+      }
+    }
+  }
+  assert.ok(held>often&&rose<held*.15,'level '+level+' gets up into the sweep '+rose+' times, stays down '+held)
+}
+
 // A wound back clock, a match without memory and a drill are nothing special.
 {
   const s=createMatch(8,11),mind=cpu(2,3),jab=partners.jab(),old=[]

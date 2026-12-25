@@ -355,11 +355,44 @@ async function gamepad(){
   await page.context().close()
 }
 
+// Whoever jumps behind the bars shows through them, and only through those he is
+// behind.
+async function veil(size){
+  const page=await open(size)
+  await stand(page)
+  const seen=await page.evaluate(async()=>{
+    // The places are measured before the next picture.
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+    const all=document.getElementById('arena').getBoundingClientRect(),clock=document.querySelector('.timer')
+    const at=el=>{const r=el.getBoundingClientRect();return {x:(r.left+r.width/2-all.left)/all.width,half:.004,bottom:(r.bottom-all.top)/all.height}}
+    const parts=[document.getElementById('fighter0'),clock,document.getElementById('fighter1')],places=parts.map(at)
+    const look=(...jumpers)=>{view.veil(jumpers);return parts.map(el=>+el.classList.contains('sheer')).join('')+(document.getElementById('hud').classList.contains('airy')?' airy':'')}
+    const over=({x,half,bottom})=>({x,half,top:bottom-.02}),under=({x,half,bottom})=>({x,half,top:bottom+.01})
+    return {each:places.map(p=>look(over(p))),low:places.map(p=>look(under(p))),both:look(over(places[0]),over(places[2])),
+      wide:look({x:.5,half:.5,top:0}),none:look()}
+  })
+  assert.deepEqual(seen,{each:['100 airy','010 airy','001 airy'],low:['000','000','000'],both:'101 airy',wide:'111 airy',none:'000'},size)
+  await page.context().close()
+}
+// The same in a real match, from the key to the bars and back.
+async function jump(){
+  const page=await open('1280x720')
+  await page.click('#cpu');await page.click('#choices button:nth-child(4)');await page.click('#start')
+  await page.waitForTimeout(700);await page.keyboard.press('KeyC')
+  await page.waitForFunction(()=>document.body.classList.contains('playing')&&document.querySelector('#seconds').textContent==='59')
+  assert.equal(await page.locator('.sheer').count(),0,'nobody is in the air')
+  await page.keyboard.down('ArrowUp')
+  await page.waitForSelector('#fighter0.sheer',{timeout:3000});await page.keyboard.up('ArrowUp')
+  await page.waitForFunction(()=>!document.querySelector('#fighter0.sheer'),{timeout:3000})
+  await page.context().close()
+}
+
 // Further arguments run only the parts they name, `layout` also at one size.
 const only=process.argv.slice(3),sizes=Object.keys(screens).filter(size=>!only.some(a=>a in screens)||only.includes(size))
 const parts={
   layout:async()=>{for(const size of sizes)await layout(size)},
   speech,replay,
+  veil:async()=>{for(const size of sizes)await veil(size);if(sizes.includes('1280x720'))await jump()},
   thumbs:async()=>{for(const size of sizes)if(screens[size].hasTouch)await thumbs(size)},
   card:async()=>{await card('390x844',true);await card('1280x720',false)},gamepad
 }

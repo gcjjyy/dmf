@@ -8,8 +8,9 @@
 }
 #hud{
   position:absolute;inset:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:0 1em;align-items:start;contain:layout;
-  padding:1.1em max(2.4em,env(safe-area-inset-right)) 3em max(2.4em,env(safe-area-inset-left));background:linear-gradient(#17122ad1,#17122a00)
+  padding:1.1em max(2.4em,env(safe-area-inset-right)) 3em max(2.4em,env(safe-area-inset-left))
 }
+#hud:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(#17122ad1,#17122a00);transition:opacity .22s}
 .fighter{--side:var(--one);--fill:#ff3a2c,#ff8a45;--dir:1;position:relative;display:flex;gap:.9em;min-width:0}
 #fighter1{--side:var(--two);--fill:#6ff0ff,#2f9bff;--dir:-1;flex-direction:row-reverse}
 #fighter1 :is(.names,.wins,.charge){flex-direction:row-reverse}
@@ -58,6 +59,11 @@
 .timer b.danger{color:#fff;text-shadow:.045em .05em var(--alarm),.085em .1em var(--night)}
 /* At night the moon stands right behind it. */
 .timer span{font:700 max(11px,1.08em)/1 var(--face);letter-spacing:.05em;margin-top:.62em;white-space:nowrap;text-shadow:0 0 .12em var(--night),0 0 .3em var(--night),0 0 .5em var(--night)}
+
+/* Words and combos stay as they are, only the bars let a jumper show through. */
+.head,.fighter section,.timer{transition:opacity .22s}
+.sheer>:is(.head,section),.timer.sheer{opacity:.3;transition-duration:.08s}
+#hud.airy:before{opacity:.2;transition-duration:.08s}
 
 /* Words and combos keep to the outer edge, away from the fighters. */
 .hud-feed{position:absolute;top:calc(100% + .7em);left:0;display:grid;justify-items:start;gap:.6em;white-space:nowrap}
@@ -166,5 +172,5 @@
 }
 @media(prefers-reduced-motion:reduce){
   .danger .hp b:after,.call-shout,[data-call=ko] .call-shout b,.call-verdict :is(p,strong){animation:none}
-  .hp i,.charge,.hud-feed p,#skillCue p{transition:none}
+  .hp i,.charge,.hud-feed p,#skillCue p,.head,.fighter section,.timer,#hud:before{transition:none}
 }

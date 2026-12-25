@@ -119,8 +119,9 @@ const defeat={
 export const songs={lobby,victory,defeat}
 const themes=[rooftop,alley,boulevard]
 export const fights=themes
-// Which song, how many semitones away and with which lead: always the same for
-// the same two fighters, whichever side they stand on.
-export function pairing([a,b]){
-  return {song:themes[(a+b)%themes.length],shift:(a*b+Math.abs(a-b))%5-2,lead:(a*b)%3}
+// Which song, how many semitones away and with which lead. Key and lead belong
+// to the two fighters, whichever side they stand on. The song is another one in
+// every match.
+export function pairing([a,b],bout=0){
+  return {song:themes[(a+b+bout)%themes.length],shift:(a*b+Math.abs(a-b))%5-2,lead:(a*b)%3}
 }

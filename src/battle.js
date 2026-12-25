@@ -121,6 +121,7 @@ const view=hud($('hud'))
 // Online the picture is ahead of the server. Health and words wait for its word.
 function updateHUD(s){
   keys.update(view.update(s,{seat,labels,confirmed:network?.state}))
+  view.veil(stage.jumpers())
 }
 const pad=controls({
   blocked:()=>mode==='lobby'||mode==='guide'||finished||paused||!$('overlay').hidden,

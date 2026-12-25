@@ -218,6 +218,13 @@ const close=(a,b,text,by=1e-9)=>assert.ok(Math.abs(a-b)<=by,text+': '+a+' is not
       }
     }
   }
+  // The pillar of light stands around whoever it catches, wherever that is.
+  for(const foe of ids)for(const x of [.8,skills[6].pulses[0][2]]){
+    const c=pen(),[first]=skills[6].pulses[0],event={type:'hit',attacker:0,move:'special',tick:99}
+    const state={tick:99,fx:[event],fighters:[{id:6,move:'special',frame:first,x:0,face:1,touch:first,serial:1},{id:foe,move:'air',frame:1,x,face:-1,lift:0}]}
+    signatures(c,state,true)
+    assert.ok(c.right>=x+.17*physique(foe).depth,'the pillar leaves '+foe+' outside at '+x)
+  }
   delete globalThis.document
 }
 

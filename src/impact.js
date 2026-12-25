@@ -5,6 +5,7 @@ import {desk,usual} from './sound-desk.js'
 import {bank} from './sound-bank.js'
 import {play,always,matchday} from './sound-play.js'
 import {player,higher} from './music.js'
+import {fights} from './sound-songs.js'
 import {rehearsal} from './sound-instruments.js'
 import {watcher} from './sound-watch.js'
 import {ambience} from './sound-ambience.js'
@@ -42,7 +43,8 @@ function open(){
   try{
     ctx=new Context({latencyHint:'interactive'})
     mixer=desk(ctx,{later:job=>chores.push(job)})
-    songs=player(mixer)
+    // Not every evening begins with the same song.
+    songs=player(mixer,{bout:Math.floor(Math.random()*fights.length)})
     air=ambience(mixer)
   }catch(error){
     console.warn('no sound',error.message)

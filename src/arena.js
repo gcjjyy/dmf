@@ -104,7 +104,7 @@ export function arena(canvas){
   const dust=ground(), changed=watcher(), quality=governor()
   const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)')
   let w,h,ratio,density,size,sky,roof,theme,shape,fine,framed,mid=0,height=3.5,pan=0
-  let current,last,waited=0,dirty=true,drew=false,cover=[0,0]
+  let current,last,waited=0,dirty=true,drew=false,cover=[0,0],jumpers=[]
 
   // Two ways to draw the fighters. The software one stands in while a graphics
   // card restarts, and for good where there is none.
@@ -172,7 +172,9 @@ export function arena(canvas){
   const hourOf=({fighters:[a,b]})=>themeOf(a.id,b.id)
   function decorate(state,patient=false){
     const hour=state.phase==='select'&&theme!==undefined?theme:hourOf(state)
-    const wide=breadth(w/h),sharp=clamp(Math.ceil(h*density/270)/2,1,2.5)
+    // A fight gets nearly the whole window. The roof is painted for that at once,
+    // or the first round would have to wait for a finer one.
+    const wide=breadth(w/h),sharp=clamp(Math.ceil(Math.max(h,window.innerHeight)*density/270)/2,1,2.5)
     if(sky&&hour===theme&&wide===shape&&sharp===fine)return true
     if(hour!==theme)light(themes[hour])
     theme=hour;shape=wide;fine=sharp
@@ -271,7 +273,9 @@ export function arena(canvas){
     const tremble=f=>!quiet&&state.stop&&f.frame<2&&(f.move==='hurt'||f.move==='air'||f.move==='ko')?
       [.014,.021,.030][f.pain%3]*Math.min(1,state.stop/6)*(tick%2?1:-1):0
     const poses=[actors[0].show(a,b,state,tremble(a),reset),actors[1].show(b,a,state,tremble(b),reset)]
-    pan=phase==='intro'?0:lookUp(Math.max(actors[0].top(a.id),actors[1].top(b.id)),unit)
+    const tops=[a,b].map((f,i)=>actors[i].top(f.id))
+    pan=phase==='intro'?0:lookUp(Math.max(...tops),unit)
+    jumpers=[a,b].flatMap((f,i)=>f.lift>.2?[{x:.5+(f.x-mid)*unit/width,half:.36*unit/width,top:(groundY+pan-tops[i]*unit)/540}]:[])
     camera.position.set(mid,near*.493,near*3.4)
     camera.lookAt(mid,near*.34,0)
     camera.setViewOffset(w,h,0,-pan*h/540,w,h)
@@ -352,7 +356,9 @@ export function arena(canvas){
     cover=next
     dirty=true
   }
-  return {show,hide,dispose(){
+  // Whoever is off the floor, as shares of the picture: the middle, half the
+  // width of a body and the highest point.
+  return {show,hide,jumpers:()=>jumpers,dispose(){
     clearTimeout(chore)
     observer.disconnect()
     canvas.removeEventListener('contextrestored',repaint)

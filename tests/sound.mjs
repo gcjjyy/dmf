@@ -431,11 +431,15 @@ for(const song of [...Object.values(songs),...fights]){
   assert.ok(!strong||leaning/strong>.6,song.name+' leans on '+leaning+' of '+strong)
 }
 for(const song of fights)for(const lead of [1,2,3])for(let i=0;i<lead;i++)assert.ok(pickup(song,i,lead).length)
-// Two fighters have one song, whichever side they stand on.
+// Two fighters have one key and one lead, whichever side they stand on, and the
+// songs take turns.
 const heard=new Set()
 for(let a=1;a<13;a++)for(let b=1;b<13;b++){
   const x=pairing([a,b])
   assert.deepEqual(x,pairing([b,a]))
+  const three=[0,1,2].map(bout=>pairing([a,b],bout))
+  assert.equal(new Set(three.map(x=>x.song)).size,3)
+  assert.ok(three.every(y=>y.shift===x.shift&&y.lead===x.lead))
   assert.ok(Math.abs(x.shift)<=2)
   heard.add(x.song.name+x.shift+x.lead)
 }
@@ -476,5 +480,16 @@ console.log('Sound: '+count+' notes in place, '+heard.size+' fight songs for 78 
       assert.ok(Math.min(...off)<1e-4,song.name+' is off the beat at '+t)
     }
   }
+  // An evening of rematches: one song from the first round to the last, another
+  // one in the next match, and all of them before one comes back.
+  const band=musicians({ctx,music:node(),musicRoom:node(),crush:node}),evening=[]
+  for(let match=0;match<4;match++){
+    const rounds=[1,2,3].map(()=>{band.show('fight',{ids:[4,7],lead:1.3});return band.playing.song})
+    assert.equal(new Set(rounds).size,1,'the song changes between two rounds')
+    evening.push(rounds[0])
+    band.show(match%2?'lobby':'result',{won:true})
+  }
+  assert.equal(new Set(evening.slice(0,3)).size,3,evening.join())
+  assert.equal(evening[3],evening[0])
 }
 console.log('Sound: four songs keep time for five minutes while the page hangs now and then')

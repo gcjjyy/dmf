@@ -158,6 +158,21 @@ export function hud(root){
     }
   }
 
+  // A jump leads up behind the bars. Whichever part of them somebody passes lets
+  // him show through, for as long as he is there.
+  const parts=[$('fighter0'),clock.parentElement,$('fighter1')],stage=root.parentElement
+  let places=[]
+  new ResizeObserver(()=>{
+    const all=stage.getBoundingClientRect()
+    places=parts.map(el=>el.getBoundingClientRect()).map(r=>[(r.left-all.left)/all.width,(r.right-all.left)/all.width,(r.bottom-all.top)/all.height])
+  }).observe(root)
+  function veil(jumpers){
+    const behind=places.map(([left,right,bottom])=>jumpers.some(({x,half,top})=>top<bottom&&x+half>left&&x-half<right))
+    if(!is('behind',behind.join()))return
+    behind.forEach((on,i)=>parts[i].classList.toggle('sheer',on))
+    root.classList.toggle('airy',behind.includes(true))
+  }
+
   let now=[]
   // The state that was just drawn, the player's own seat and what to call both.
   // Online also the last state from the server, to keep false hits off the HUD.
@@ -192,5 +207,5 @@ export function hud(root){
     })
     return now[seat]
   }
-  return {update,reset:desk.reset}
+  return {update,veil,reset:desk.reset}
 }

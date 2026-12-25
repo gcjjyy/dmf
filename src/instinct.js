@@ -462,8 +462,9 @@ export function react(m){
   // A miss right in front of us is an invitation.
   if(m.gap>theirs(m,foe.move)+.1)return neutral.has(me.move)&&chance(m,L.punish+read(m))?counter(m):null
   const awake=chance(m,L.guard+read(m)),low=b.level==='low'?awake:b.level==='over'?!awake:ducks(m)
+  // Who does not see it coming stays as he is behind the guard.
   if(m.mode==='shield'){
-    m.low=low
+    if(awake)m.low=low
     m.until=Math.max(m.until,m.tick+b.end+6)
     return null
   }

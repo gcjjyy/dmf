@@ -188,7 +188,7 @@ async function choose(){
   assert.equal(await pressed(page,'#p2'),'true')
   await page.keyboard.press('Enter')
   await page.waitForSelector('#hud')
-  assert.equal(await page.textContent('#fighter1 .names b'),roster[3].name)
+  await reads(page,'#fighter1 .names b',new RegExp('^'+roster[3].name+'$'))
   await reads(page,'#fighter1',/CPU/)
   await page.close()
   console.log('All twelve choices, keyboard only and kept settings OK')

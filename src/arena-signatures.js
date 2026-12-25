@@ -217,9 +217,10 @@ const moves=[null,
 
 // The cup calls a pillar out of the floor. The ring on the ground says where.
 // It begins where the nearest anybody can stand begins, and grows around
-// whoever it catches.
-function grail({c,f,color,behind,k,edge}){
-  const t=f.frame,[start,,reach]=skills[6].pulses[0],near=.48,far=f.touch?reach:edge(0)
+// whoever it catches, also around somebody at the very end of its reach.
+function grail({c,f,foe,color,behind,k,edge}){
+  const t=f.frame,[start,,reach]=skills[6].pulses[0],near=.48
+  const far=f.touch?clamp(abs(foe.x-f.x)+.3,reach,reach+.3):edge(0)
   const x=(near+far)/2,half=(far-near)/2,on=k(0)
   if(behind){
     // The circle draws itself during the windup and is closed as it strikes.
