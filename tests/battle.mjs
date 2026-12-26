@@ -130,6 +130,29 @@ const state=(page,name,value)=>row(page,name).locator('[data-state="'+value+'"]'
 
 async function front(){
   const page=await open()
+  // The tab, home screens and shared links find their icon. A page would come for any
+  // address that does not exist.
+  assert.match(await page.title(),/^도스박물관 파이터즈/)
+  const icons=await page.$$eval('link[rel~=icon],link[rel=apple-touch-icon],meta[property="og:image"],.brand img',list=>list.map(node=>new URL(node.href||node.content||node.src).pathname))
+  assert.equal(icons.length,5)
+  for(const path of icons){
+    const got=await page.request.get(new URL(path,url).href)
+    assert.match(got.headers()['content-type'],/^image\//,path)
+  }
+  // The name of the game stands beside its icon as a whole, or not at all.
+  const named=async(widths,wanted)=>{
+    const size=page.viewportSize()
+    for(const [width,height] of widths){
+      await page.setViewportSize({width,height})
+      const seen=await page.evaluate(()=>{
+        const [brand,name]=['.brand','.brand strong'].map(query=>document.querySelector(query).getBoundingClientRect())
+        return name.top>=brand.bottom?'nothing':name.right<=brand.right+1&&name.bottom<=brand.bottom+1?'the name':'a part'
+      })
+      assert.ok(wanted.includes(seen),'The header shows '+seen+' at '+width+'x'+height)
+    }
+    await page.setViewportSize(size)
+  }
+  await named([[1280,720],[768,1024],[844,390],[390,844],[320,568]],['the name'])
   assert.equal(await pressed(page,'#online'),'true')
   assert.ok(await page.isVisible('#entry'))
   assert.ok(!await page.isVisible('#start'),'There is nobody to fight before signing in')
@@ -159,6 +182,7 @@ async function front(){
   await join(page,'front'+run)
   assert.ok(await page.isVisible('#start'))
   await reads(page,'#account',/0승 0패/)
+  await named([[1280,720],[844,390],[667,331],[390,844],[320,568]],['the name','nothing'])
   await page.reload()
   await page.waitForSelector('#account:not([hidden])')
   await page.click('#account')

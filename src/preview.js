@@ -1,3 +1,4 @@
+import './brand.css'
 import './styles.css'
 import './preview.css'
 import {createElement,Activity,Grid2X2,ArrowUpRight,RotateCcw,Rotate3D,ScanFace,Maximize,Minimize,ChevronLeft,ChevronRight,Orbit,Mouse,Pause,Play,Check,Swords} from 'lucide'
@@ -71,7 +72,7 @@ function compare(yes){
   $('lineup').hidden=!yes
   press('compare',yes)
   $('compare').querySelector('span').textContent=yes?'개별 보기':'전원 비교'
-  document.title=yes?'전원 비교 · DMF 캐릭터 미리보기':roster[view.character-1].name+' · DMF 캐릭터 미리보기'
+  document.title=yes?'전원 비교 · 도스박물관 파이터즈':roster[view.character-1].name+' · 도스박물관 파이터즈'
   const url=new URL(location.href)
   if(yes)url.searchParams.set('compare','1')
   else url.searchParams.delete('compare')
@@ -88,7 +89,7 @@ function choose(id){
   $('number').textContent=pad(id)
   $('name').textContent=entry.name
   $('style').textContent=entry.style
-  if(!view.compare)document.title=entry.name+' · DMF 캐릭터 미리보기'
+  if(!view.compare)document.title=entry.name+' · 도스박물관 파이터즈'
   const url=new URL(location.href)
   if(fighterId(url)!==id){
     url.searchParams.set('fighter',id)

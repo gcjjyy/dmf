@@ -1,8 +1,10 @@
-# DMF · 온라인 대전 격투 게임
+# 도스박물관 파이터즈 (Dos Museum Fighters)
 
-[DMF](https://dmf.oscc.kr/)에서 아이디를 만들고 접속한 사람과 1대1로 싸운다. CPU 대전, 연습 모드, 스킬 가이드는 로그인하지 않아도 쓸 수 있다. [캐릭터 미리보기](https://dmf.oscc.kr/roster.html)와 [모션 랩](https://dmf.oscc.kr/lab.html)에서는 각 캐릭터의 동작과 공격 거리를 확인한다.
+브라우저에서 하는 3D 온라인 대전 격투 게임이다. 줄여서 DMF라고 쓴다. 아이콘은 네이버 [도스박물관 카페](https://cafe.naver.com/olddos)의 것이다.
 
-![DMF 캐릭터 12명](docs/DMF-lineup.png)
+[도스박물관 파이터즈](https://dmf.oscc.kr/)에서 아이디를 만들고 접속한 사람과 1대1로 싸운다. CPU 대전, 연습 모드, 스킬 가이드는 로그인하지 않아도 쓸 수 있다. [캐릭터 미리보기](https://dmf.oscc.kr/roster.html)와 [모션 랩](https://dmf.oscc.kr/lab.html)에서는 각 캐릭터의 동작과 공격 거리를 확인한다.
+
+![도스박물관 파이터즈 캐릭터 12명](docs/DMF-lineup.png)
 
 ## 온라인 대전
 

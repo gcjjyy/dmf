@@ -10,12 +10,8 @@ button:focus-visible,input:focus-visible{outline:3px solid #388cf6;outline-offse
 button:active{transform:scale(.97)}
 svg{display:block}
 [hidden]{display:none!important}
-header,.brand,.status,.shortcuts,.tools,.playback,.position,.speed,.tip,.kicker,.switches label,dialog div{display:flex;align-items:center}
+header,.status,.shortcuts,.tools,.playback,.position,.speed,.tip,.kicker,.switches label,dialog div{display:flex;align-items:center}
 header{height:var(--top);padding:0 var(--outer);border-bottom:1px solid var(--stroke)}
-.logo{width:104px;height:auto;overflow:visible}
-.brand{gap:20px}
-.brand span{font:700 20px/1 var(--display);letter-spacing:.075em}
-.brand span:before{content:'';display:inline-block;margin-right:19px;border-left:1px solid #c9cbd0;height:20px;vertical-align:bottom}
 .status{margin-left:auto;gap:9px;letter-spacing:.01em;font:600 13px var(--mono);color:#444954}
 .status i{width:8px;height:8px;border-radius:50%;background:#21b976}
 .shortcuts{height:34px;background:white;border:1px solid #d8dbe1;border-radius:7px;padding:0 12px;gap:8px;font-size:13px;font-weight:600;margin-left:26px}
@@ -130,7 +126,6 @@ body.expanded main{height:100dvh;grid-template-areas:'stage' 'player';grid-templ
 @media(max-width:780px){
   :root{--top:56px;--outer:18px;--gap:18px;--player:111px}
   body{overflow:auto}body.expanded{overflow:hidden}
-  .logo{width:76px}.brand{gap:12px}.brand span{font-size:16px}.brand span:before{margin-right:12px;height:15px}
   .status{font-size:11px;gap:5px}.status i{width:6px;height:6px}
   .shortcuts{margin-left:13px;padding:0 7px;height:29px}.shortcuts span{display:none}
   main{height:auto;grid-template-columns:100%;grid-template-areas:'stage' 'player' 'sidebar';grid-template-rows:clamp(337px,49svh,530px) var(--player) auto}
@@ -196,7 +191,7 @@ body.expanded main{height:100dvh;grid-template-areas:'stage' 'player';grid-templ
   .page-link{margin-left:auto}
 }
 @media(max-width:395px){
-  body:not(.roster) .brand span{display:none}
+  body:not(.roster) .brand>span{display:none}
 }
 
 header :is(.page-link,.shortcuts,#compare){white-space:nowrap;flex-shrink:0}
@@ -212,11 +207,10 @@ header :is(.page-link,.shortcuts,#compare){white-space:nowrap;flex-shrink:0}
   #battle{margin-left:6px}
 }
 @media(max-width:500px){
-  .brand span{display:none}
+  .brand>span{display:none}
   #title.technique{font-size:clamp(15px,4.35vw,21px)}
 }
 @media(max-width:365px){
-  header .logo{width:63px}
   header .page-link{padding:0 7px}
   #battle svg{display:none}
 }

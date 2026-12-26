@@ -720,7 +720,7 @@ export function createLobby({portrait,cue,fighter,ready,onMatch,onUpdate}){
   function drawTitle(){
     if(!document.hidden)met=false
     const invite=linked()&&picture?.invite
-    const next=!document.hidden?title:met?'상대를 찾았습니다 · DMF':invite?invite.from.name+'님의 대전 신청 · DMF':title
+    const next=!document.hidden?title:met?'상대를 찾았습니다 · 도스박물관 파이터즈':invite?invite.from.name+'님의 대전 신청 · 도스박물관 파이터즈':title
     if(document.title!==next)document.title=next
   }
   function report(){

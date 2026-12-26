@@ -1,3 +1,4 @@
+import './brand.css'
 import './styles.css'
 import {createElement,Keyboard,RotateCcw,Maximize,Minimize,Orbit,Mouse,Bone,Crosshair,StepBack,StepForward,Pause,Play,Repeat2,Users,Swords,X} from 'lucide'
 import {stage} from './stage'

@@ -139,11 +139,6 @@
   #actions svg{width:26px}
   #actionName{display:block;position:absolute;bottom:14px;right:var(--outer);font-size:12px;letter-spacing:-.04em;font-weight:700;color:#4a505b;pointer-events:none}
 }
-@media(max-width:360px){
-  .roster .brand span{font-size:14px}
-  .roster .brand span:before{margin-right:9px}
-  .roster .brand{gap:9px}
-}
 @media(max-height:470px) and (orientation:landscape){
   #fighters{min-height:288px}
   .roster-title{display:none}
@@ -172,7 +167,7 @@
   #lineup span{gap:4px}
 }
 @media(max-width:740px){
-  .roster .status,.roster .brand span{display:none}
+  .roster .status,.roster .brand>span{display:none}
   #compare{margin-left:auto}
 }
 @media(max-height:600px) and (orientation:landscape){

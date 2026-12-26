@@ -1,0 +1,20 @@
+/* The name of the game beside the icon of the DOS museum, the same on every page. What has
+   no room beside the icon drops to a second row, and nobody sees that one. The icon is
+   drawn cell by cell at 32 pixels. */
+.brand{--mark:38px;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;flex:0 999 auto;min-width:var(--mark);height:var(--mark);overflow:hidden}
+.brand>*{flex:none;box-sizing:border-box;height:var(--mark)}
+.brand img{width:var(--mark);padding:calc((var(--mark) - 32px)/2);border-radius:calc(var(--mark)*.19);background:#fff}
+.brand strong{display:grid;align-content:center;gap:5px;padding-right:3px;white-space:nowrap}
+.brand b{font:italic 900 21px/1 var(--display);letter-spacing:-.06em;word-spacing:.16em}
+.brand small{font:700 10.5px/1 var(--display);letter-spacing:.142em;text-transform:uppercase;opacity:.7}
+.brand>span{display:flex;align-items:center;font:700 20px/1 var(--display);letter-spacing:.075em;white-space:nowrap}
+.brand>span:before{content:'';margin-right:14px;border-left:1px solid #c9cbd0;height:20px}
+/* Small screens have the room for half of the name, twice. */
+@media(max-width:820px) and (orientation:portrait),(max-width:780px),(max-height:540px){
+  .brand{--mark:32px;gap:0 8px}
+  .brand b{font-size:14.5px;line-height:1.04}
+  .brand i{display:block}
+  .brand small{display:none}
+  .brand>span{font-size:16px}
+  .brand>span:before{margin-right:10px;height:15px}
+}

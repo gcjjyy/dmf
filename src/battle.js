@@ -1,3 +1,4 @@
+import './brand.css'
 import './battle.css'
 import './lobby.css'
 import './guide.css'
