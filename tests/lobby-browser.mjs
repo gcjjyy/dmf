@@ -531,7 +531,49 @@ async function aside(){
   console.log('The keys before the first challenge, the search clock in every header, a second finger OK')
 }
 
-const flows={answers,form,outage,voice,sight,aside,nap}
+// The public ranking: empty or broken, then with records, for a visitor and a member.
+async function board(){
+  const [mia,longest]=await names('표','미아','가나다라마바사아자차카')
+  const page=await open(null)
+  await page.click('#ranks')
+  await page.waitForURL('**/ranking.html')
+  await reads(page,'#note',/아직 온라인 대전 기록이 없습니다/)
+  const person=(place,user,wins,losses,fighter)=>({place,id:user.id,name:user.name,wins,losses,fighter})
+  const ranking=[person(1,longest,1234,567,9),person(2,mia,3,1,10),...Array.from({length:30},(_,i)=>person(3+i,{id:9000+i,name:'player'+i},1,2+i,1+i%12))]
+  page.net.stub.ranking={players:140,ranking,mine:null}
+  await page.reload()
+  await reads(page,'#note',/모두 140명 가운데 32명까지/)
+  assert.ok(await page.locator('#mine').isHidden())
+  assert.equal(await text(page,'#board tbody tr'),'1'+longest.name+'최강맥둥이123456769%')
+  page.net.stub.ranking={players:140,ranking,mine:ranking[1]}
+  await page.reload()
+  await reads(page,'#mine',/미아 · 2위 · 3승 1패 · 승률 75%/)
+  assert.equal(await page.locator('#board .own').count(),1)
+  for(const [width,height] of [[1280,720],[768,1024],[390,844],[320,568],[667,331]]){
+    await page.setViewportSize({width,height})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'The ranking fits '+width)
+    assert.deepEqual(await page.$$eval('#board .who *',all=>all.filter(x=>x.scrollWidth>x.clientWidth+1||x.getBoundingClientRect().right>x.closest('td').getBoundingClientRect().right).map(x=>x.textContent)),[],'Names stay in their column at '+width)
+    if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/ranking-'+width+'.png'})
+  }
+  page.net.cut=true
+  await page.reload()
+  await reads(page,'#note',/서버에 연결할 수 없습니다/)
+  page.net.cut=false
+  await page.click('#retry')
+  await reads(page,'#note',/모두 140명/)
+  // The link in the header of the game leaves room for everything else.
+  const member=await open(longest)
+  for(const [width,height] of [[1280,720],[1024,768],[821,1100],[768,1024],[844,390],[667,331],[568,320],[390,844],[360,640],[320,568]]){
+    await member.setViewportSize({width,height})
+    const boxes=await member.evaluate(()=>[...document.querySelectorAll('header .brand,nav>*')].filter(x=>x.offsetWidth).map(x=>{
+      const {left,right}=x.getBoundingClientRect();return {id:x.id||'brand',left,right}}).sort((a,b)=>a.left-b.left))
+    if(process.env.SHOTS)await member.screenshot({path:process.env.SHOTS+'/lobby-'+width+'.png'})
+    boxes.forEach((b,i)=>assert.ok(b.left>=-.5&&b.right<=width+.5&&(!i||b.left>=boxes[i-1].right-.5),width+': '+JSON.stringify(boxes)))
+  }
+  console.log('The ranking empty, filled, broken and in five sizes, its link in ten headers OK')
+}
+
+const flows={answers,form,outage,voice,sight,aside,nap,board}
 try{
   const chosen=process.argv.slice(2),wanted=chosen.length?chosen:Object.keys(flows)
   for(const name of wanted)assert.ok(flows[name],'No such flow: '+name)

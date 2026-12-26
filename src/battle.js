@@ -3,7 +3,7 @@ import './battle.css'
 import './lobby.css'
 import './guide.css'
 import './training.css'
-import {createElement, Users, LogOut, Volume2, VolumeX, Pause, Maximize, Minimize, Bot, Globe, BookOpen, Target, SlidersHorizontal, X, ArrowRight, ArrowLeft, ArrowUp, ArrowDown} from 'lucide'
+import {createElement, Users, Trophy, LogOut, Volume2, VolumeX, Pause, Maximize, Minimize, Bot, Globe, BookOpen, Target, SlidersHorizontal, X, ArrowRight, ArrowLeft, ArrowUp, ArrowDown} from 'lucide'
 import {arena} from './arena.js'
 import {createMatch,stepMatch} from './combat.js'
 import {cpuInput} from './cpu.js'
@@ -24,7 +24,7 @@ import {createGuidePanel} from './guide-panel.js'
 import {createTrainingPanel} from './training-panel.js'
 
 const $=id=>document.getElementById(id)
-const icons={Users,LogOut,Volume2,VolumeX,Pause,Maximize,Minimize,Bot,Globe,BookOpen,Target,SlidersHorizontal,X,ArrowRight,ArrowLeft,ArrowUp,ArrowDown}
+const icons={Users,Trophy,LogOut,Volume2,VolumeX,Pause,Maximize,Minimize,Bot,Globe,BookOpen,Target,SlidersHorizontal,X,ArrowRight,ArrowLeft,ArrowUp,ArrowDown}
 const icon=name=>createElement(icons[name],{'aria-hidden':'true'})
 document.querySelectorAll('[data-icon]').forEach(el=>el.replaceWith(icon(el.dataset.icon)))
 const press=(element,value)=>element.setAttribute('aria-pressed',value)
@@ -174,7 +174,7 @@ function setMode(next){
   mode=next
   // Without the full screen API `immersive` stands in for it. Keep it.
   document.body.className=(looks[next]||'playing')+(document.body.classList.contains('immersive')?' immersive':'')
-  for(const k of ['picker','gallery','study','movesInfo','versus'])$(k).hidden=!idle
+  for(const k of ['picker','gallery','ranks','study','movesInfo','versus'])$(k).hidden=!idle
   $('exit').hidden=idle
   $('hud').hidden=$('pad').hidden=idle||next==='guide'
   $('guide').hidden=next!=='guide'

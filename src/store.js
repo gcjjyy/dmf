@@ -5,6 +5,7 @@ import { closeSync, mkdirSync, openSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 const RECENT=20
+const RANKED=100
 // A browser that is never used again never signs out. Keep the newest ones.
 const DEVICES=20
 
@@ -97,6 +98,18 @@ export function openStore(path){
       UNION ALL
       SELECT * FROM (SELECT * FROM matches WHERE loser=:id ORDER BY id DESC LIMIT :count)
     ) m JOIN users w ON w.id=m.winner JOIN users l ON l.id=m.loser ORDER BY m.id DESC LIMIT :count`)
+  // Most wins first, then fewest losses. Equal records share a place.
+  const ranked=sql(`SELECT id,name,wins,losses,RANK() OVER (ORDER BY wins DESC,losses) AS place
+    FROM users WHERE wins+losses>0 ORDER BY place,id LIMIT ?`)
+  const placed=sql('SELECT COUNT(*) AS above FROM users WHERE wins>:wins OR (wins=:wins AND losses<:losses AND wins+losses>0)')
+  const played=sql('SELECT COUNT(*) AS count FROM users WHERE wins+losses>0')
+  // The last row of a user is the fighter played most, the more recent one of two.
+  const favourites=sql(`SELECT user,fighter FROM (
+      SELECT winner AS user,winner_fighter AS fighter,id FROM matches
+      UNION ALL SELECT loser,loser_fighter,id FROM matches
+    ) GROUP BY user,fighter ORDER BY COUNT(*),MAX(id)`)
+  // Reads every match, so it is kept until the next result.
+  let table=null
   const card=row=>row?{id:row.id,name:row.name,wins:row.wins,losses:row.losses}:null
 
   return {
@@ -132,6 +145,7 @@ export function openStore(path){
     dropSession(token){dropSession.run(token)},
     // The row and both counters belong together, or the record stops adding up.
     record({winner,loser,ending,seconds}){
+      table=null
       return transaction(()=>{
         addMatch.run(winner.user.id,loser.user.id,winner.fighter,loser.fighter,winner.rounds,loser.rounds,
           ending,seconds,Date.now())
@@ -150,6 +164,16 @@ export function openStore(path){
         }
       })
     },
+    // Everybody who has finished an online match, the first hundred of them listed.
+    ranking(){
+      if(!table){
+        const fighters=new Map(favourites.all().map(({user,fighter})=>[user,fighter]))
+        table={players:played.get().count,
+          ranking:ranked.all(RANKED).map(row=>({place:row.place,...card(row),fighter:fighters.get(row.id)}))}
+      }
+      return table
+    },
+    place:({wins,losses})=>wins+losses?placed.get({wins,losses}).above+1:null,
     close(){db.close()}
   }
 }

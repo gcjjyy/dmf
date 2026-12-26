@@ -177,6 +177,11 @@ export function createAccounts(store,{onLogout=()=>{},cost=standard,clock=Date.n
       if(found)end(found)
       return [{user:null},{'Set-Cookie':cookie(req,'dmf','',0)}]
     },
+    // The only operation that shows records to everybody.
+    ranking(req){
+      const user=identify(req)?.user
+      return [{...store.ranking(),mine:user?{...user,place:store.place(user)}:null}]
+    },
     profile(req,{id}){
       if(!identify(req))return [{error:text.signIn}]
       const user=Number.isSafeInteger(id)&&store.user(id)

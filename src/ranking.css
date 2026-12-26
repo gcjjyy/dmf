@@ -1,0 +1,33 @@
+/* The public ranking. Colours, header and buttons come from battle.css. */
+.ranking{overflow:auto;user-select:text}
+.ranking header{position:sticky;top:0;z-index:1}
+.ranking nav .accent{background:var(--one);white-space:nowrap}
+.ranking main{display:block;height:auto;max-width:800px;margin:auto;padding:clamp(22px,5vh,48px) var(--g) max(40px,env(safe-area-inset-bottom))}
+.ranking h1{font-size:clamp(27px,4vw,40px);font-weight:900;letter-spacing:-.06em;line-height:1.2}
+.rule{margin:6px 0 22px;color:var(--muted);word-break:keep-all}
+#mine{margin-bottom:14px;padding:12px 16px;border-radius:9px;background:var(--panel);border:1px solid var(--line)}
+#mine b{color:var(--two)}
+#board{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#board th{padding:8px 10px;font-size:13px;font-weight:600;color:var(--muted);text-align:right;white-space:nowrap}
+#board td{min-width:62px;padding:9px 10px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+#board :is(th,td):first-child{min-width:58px;text-align:center}
+#board :is(th,td):nth-child(2){width:100%;text-align:left}
+#board td:first-child{font:italic 900 23px/1 var(--display)}
+#board td:last-child{font-weight:700}
+#board .top td:first-child{color:#ffd45e}
+#board .own td{background:#48dfff1c}
+#board .who{display:grid;grid-template-columns:42px minmax(0,1fr);column-gap:12px;align-items:center;line-height:1.3}
+#board img{grid-row:span 2;width:42px;height:42px;border-radius:7px;object-fit:cover;object-position:center 12%}
+/* The longest names take a second line on a narrow phone. */
+#board .who b{align-self:end;font-weight:760;white-space:normal;overflow-wrap:anywhere}
+#board .who small{align-self:start;font-size:12px;color:var(--muted)}
+#note{padding:26px 0;color:var(--muted);word-break:keep-all}
+#board:not([hidden])+#note{padding:16px 0;font-size:13px}
+#retry{height:38px;padding:0 16px;background:#24243a}
+@media(max-width:480px){
+  #board :is(th,td){min-width:0;padding-inline:5px}
+  #board :is(th,td):first-child{min-width:38px}
+  #board .who{grid-template-columns:34px minmax(0,1fr);column-gap:8px}
+  #board img{width:34px;height:34px}
+  #board .who b{font-size:14px}
+}

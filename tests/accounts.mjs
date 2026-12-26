@@ -225,6 +225,30 @@ const rules={
     assert.deepEqual(theirs.recent.slice(0,4).map(m=>[m.won,m.ending,m.rounds.join(),m.opponent.name]),
       [[true,'left','0,1','Hana'],[true,'left','0,1','Hana'],[false,'ko','0,2','Hana'],[false,'ko','1,2','Hana']])
   },
+  async ranking(s){
+    assert.deepEqual(await s.call('ranking').then(({players,ranking,mine})=>({players,ranking,mine})),{players:0,ranking:[],mine:null})
+    const [a,b,c,d]=[await s.join('Ann'),await s.join('Ben'),await s.join('Cleo'),await s.join('Dora')]
+    const beats=(winner,loser,one=1,two=2)=>s.store.record({winner:{user:winner.user,fighter:one,rounds:2},loser:{user:loser.user,fighter:two,rounds:0},ending:'ko',seconds:50})
+    beats(a,b,5,6);beats(c,b,7,6)
+    const rows=({ranking})=>ranking.map(r=>[r.place,r.name,r.wins,r.losses,r.fighter])
+    // No sign-in needed. Equal records share a place, who never played is missing.
+    const open=await s.call('ranking')
+    assert.deepEqual([rows(open),open.players,open.mine],[[[1,'Ann',1,0,5],[1,'Cleo',1,0,7],[3,'Ben',0,2,6]],3,null])
+    assert.deepEqual(Object.keys(open.ranking[0]).sort(),['fighter','id','losses','name','place','wins'])
+    assert.equal((await s.call('ranking',{},d)).mine.place,null)
+    // The next result shows at once. Of two fighters played equally often the later one counts.
+    beats(b,a,6,9);beats(b,c,8,7);beats(b,c,8,7);beats(b,c,8,7)
+    const next=await s.call('ranking',{},c)
+    assert.deepEqual(rows(next),[[1,'Ben',4,2,8],[2,'Ann',1,1,9],[3,'Cleo',1,3,7]])
+    assert.deepEqual([next.mine.name,next.mine.place],['Cleo',3])
+    // Who is not among the first hundred still learns the own place.
+    for(let i=0;i<100;i++){
+      const user=s.store.addUser({name:'p'+i,key:'p'+i,password:'x'})
+      beats({user},b);beats({user},b)
+    }
+    const long=await s.call('ranking',{},c)
+    assert.deepEqual([long.ranking.length,long.players,long.mine.place],[100,103,103])
+  },
   // As nginx passes it on: HTTP/1.0, its own Host, one connection per request.
   async wire(s){
     const send=(...parts)=>new Promise((done,fail)=>{

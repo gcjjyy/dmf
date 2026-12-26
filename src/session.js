@@ -13,7 +13,7 @@ async function post(path,data){
     return await response.json()
   }finally{clearTimeout(timeout)}
 }
-// me, join, login, logout, profile. A dead line reads like any other refusal.
+// me, join, login, logout, profile, ranking. A dead line reads like any other refusal.
 export async function account(op,data){
   try{return await post('/api/account',{op,...data})}
   catch{return {error:unreachable,offline:true}}

@@ -239,12 +239,14 @@ body:has(#profile[open]) #mixer{display:none}
 @media(max-width:820px) and (orientation:portrait){
   :root{--aside:0px}
   nav button,nav a{min-width:34px;height:34px}
-  #study,#gallery{width:34px}
+  #study,#gallery,#ranks{width:34px}
   #account{padding:0 9px 0 3px}
   #account small{display:none}
   /* The clock of a search that goes on next to everything else comes first. */
   #linkState{flex-shrink:99;font-family:'Noto Sans KR Variable',sans-serif;font-variant-numeric:tabular-nums;line-height:1.35;word-break:keep-all}
   :is(.drilling,.studying) .brand:has(+#linkState:not([hidden])){display:none}
+  /* Leaving for the ranking would end the search. */
+  #linkState:not([hidden])~nav #ranks{display:none}
   #linkState:not([hidden])~nav #account{padding-right:3px}
   #linkState:not([hidden])~nav b{display:none}
   .modes button{height:34px}
@@ -312,6 +314,9 @@ body:has(#profile[open]) #mixer{display:none}
   .playing #invite .challenge{grid-template-columns:minmax(0,1fr) auto;padding-left:11px}
 }
 @media(max-width:340px) and (orientation:portrait){
+  /* Five buttons and the name of the game fit exactly. */
+  header{padding-inline:9px}
+  nav{gap:2px}
   #account{padding-right:3px}
   #account b,.playing .brand{display:none}
   .lobby main:has(#entry:not([hidden])){grid-template-rows:minmax(0,1fr) 410px}

@@ -109,8 +109,8 @@ main{height:calc(100dvh - var(--head));display:grid;grid-template-columns:minmax
   nav svg{width:16px}
   header{gap:8px}
   nav{gap:5px}
-  #study span,#gallery span,#drillToggle span{display:none}
-  #study,#gallery{width:32px}
+  #study span,#gallery span,#ranks span,#drillToggle span{display:none}
+  #study,#gallery,#ranks{width:32px}
   main{grid-template-columns:100%;grid-template-rows:43% minmax(0,1fr)}
   #picker{gap:9px;padding:10px var(--g) max(13px,env(safe-area-inset-bottom));border:0}
   .picker-title h1{font-size:15px}
