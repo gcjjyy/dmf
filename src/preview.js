@@ -3,8 +3,7 @@ import './preview.css'
 import {createElement,Activity,Grid2X2,ArrowUpRight,RotateCcw,Rotate3D,ScanFace,Maximize,Minimize,ChevronLeft,ChevronRight,Orbit,Mouse,Pause,Play,Check,Swords} from 'lucide'
 import {stage} from './stage'
 import {roster,fighterId} from './roster'
-import {movesFor,specialMove} from './motion'
-import {techniques} from './techniques'
+import {showcase,titleOf} from './showcase'
 import {pictogram} from './icons'
 
 const portraits=import.meta.glob('./portraits/*.webp',{eager:true,import:'default'})
@@ -22,7 +21,7 @@ const toggleIcon=(id,symbol,label,key)=>{
 }
 
 const view={character:fighterId(location.href)||1,spin:false,close:false}
-const moves=[...movesFor(view.character),specialMove]
+let moves=showcase(view.character),actions=[]
 let engine
 try {
   engine=stage($('scene'),null,true,$('lineup'))
@@ -31,17 +30,11 @@ try {
   console.error(err)
 }
 let move=moves[0], clock=0, playing=true
-function techniqueName(id){
-  const technique=techniques[id-1]
-  return move.id==='special'?technique.name:move.id==='guard'?technique.guard:''
-}
 function updateSelection(){
   $('lab').href='/lab.html?fighter='+view.character+'&move='+move.id
   $('battle').href='/?fighter='+view.character
-  const label=techniqueName(view.character)
-  $('technique').hidden=!label
-  $('technique').textContent=label
-  actions.at(-1).title='전용기 · '+techniques[view.character-1].name+' (0)'
+  $('technique').hidden=!move.command
+  $('technique').textContent=move.command||''
 }
 const cards=roster.map(({id,name,color})=>{
   const button=document.createElement('button')
@@ -89,6 +82,7 @@ $('compare').onclick=()=>compare(!view.compare)
 function choose(id){
   const entry=roster[id-1]
   view.character=id
+  fill()
   cards.forEach((b,i)=>b.setAttribute('aria-pressed',i+1===id))
   lineup.forEach((b,i)=>b.setAttribute('aria-pressed',i+1===id))
   $('number').textContent=pad(id)
@@ -109,29 +103,45 @@ function step(n){
   if(document.activeElement.parentElement===$('fighters'))b.focus({preventScroll:true})
   b.scrollIntoView({block:'nearest',inline:'nearest'})
 }
-const actions=moves.map(({id,name},i)=>{
-  const button=document.createElement('button')
-  if(id==='special')button.className='special'
-  button.innerHTML=pictogram(id)+'<span>'+name+'</span>'
-  button.title=name+' ('+(i+1)%10+')'
-  button.onclick=()=>select(i)
-  $('actions').append(button)
-  return button
-})
+// The list changes with the fighter. Whoever was on a move of the last one goes on
+// with the one at the same place.
+function fill(){
+  const place=moves.indexOf(move)
+  moves=showcase(view.character)
+  actions=moves.map(({id,name,own,command},i)=>{
+    const button=document.createElement('button')
+    if(command)button.className='special'
+    button.innerHTML=pictogram(command?'special':id)+'<span>'+name+'</span>'
+    button.title=name+(command?' · '+command:'')+(own?'':' ('+(i+1)%10+')')
+    button.onclick=()=>select(i)
+    return button
+  })
+  $('actions').replaceChildren(...actions)
+  const own=moves.filter(({command})=>command).length
+  select(place<moves.length-own?place:moves.length-own+(place-moves.length+own)%own,false)
+}
+// The list goes on to the side, a wheel only turns up and down.
+$('actions').addEventListener('wheel',event=>{
+  if(event.deltaX||event.ctrlKey)return
+  event.preventDefault()
+  $('actions').scrollBy({left:event.deltaY,behavior:'instant'})
+},{passive:false})
+new ResizeObserver(()=>actions[moves.indexOf(move)]?.scrollIntoView({block:'nearest',inline:'nearest'})).observe($('actions'))
 function play(yes){
   playing=yes
   toggleIcon('play',playing?'Pause':'Play',playing?'일시 정지':'재생','Space')
 }
-function select(index){
-  move=moves[index]
+function select(index,again=true){
+  move=moves[Math.max(0,index)]
+  index=moves.indexOf(move)
   $("actionName").textContent=move.name
-  $('lineup').classList.toggle('labeled',!!techniqueName(view.character))
-  lineup.forEach((button,i)=>button.querySelector('small').textContent=techniqueName(i+1))
+  $('lineup').classList.toggle('labeled',!!move.command)
+  lineup.forEach((button,i)=>button.querySelector('small').textContent=titleOf(move,i+1))
   clock=0
   actions.forEach((b,i)=>b.setAttribute('aria-pressed',index===i))
   actions[index].scrollIntoView({block:'nearest',inline:'nearest'})
   if(view.close&&index!==0)focusFace(false)
-  play(true)
+  if(again)play(true)
   updateSelection()
   const url=new URL(location.href)
   if(index===0)url.searchParams.delete('move')
@@ -176,7 +186,11 @@ window.addEventListener('keydown',event=>{
     $(keys[code]).click()
   }
   if(/^(Digit|Numpad)[1-9]$/.test(code))select(Number(code.at(-1))-1)
-  if(/^(Digit|Numpad)0$/.test(code))select(moves.length-1)
+  // Zero walks through what is his own.
+  if(/^(Digit|Numpad)0$/.test(code)){
+    const first=moves.findIndex(({command})=>command),place=moves.indexOf(move)
+    select(place<first||place===moves.length-1?first:place+1)
+  }
 })
 
 let last=0,from=0,ticks=0
@@ -195,8 +209,9 @@ function animate(t){
   requestAnimationFrame(animate)
 }
 document.addEventListener('visibilitychange',()=>{last=from=ticks=0})
+// What the address asks for. Choosing a fighter writes it anew.
+const asked=new URL(location.href).searchParams
 choose(view.character)
-const initialMove=new URL(location.href).searchParams.get('move')
-select(Math.max(0,moves.findIndex(m=>m.id===initialMove)))
-if(new URL(location.href).searchParams.get('compare')==='1')compare(true)
+select(moves.findIndex(m=>m.id===asked.get('move')))
+if(asked.get('compare')==='1')compare(true)
 requestAnimationFrame(animate)

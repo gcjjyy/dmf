@@ -9,9 +9,6 @@
 .pad-key>*{position:relative;pointer-events:none}
 .pad kbd{font:700 1.18em/1 var(--face);letter-spacing:0}
 .pad svg{width:1em;height:1em;stroke-width:3}
-.pad-fill{--charge:1}
-.pad-key .pad-fill{position:absolute;inset:0;background:var(--one);transform:scaleY(var(--charge));transform-origin:50% 100%}
-.empty .pad-fill{background:#6b3b45}
 
 /* A legend: one quiet line that names the keys and lights up with them. It lies
    the way the hands do, letters on the left and arrows on the right. */
@@ -24,11 +21,13 @@
 [data-input=keys] [data-key=left]{order:-2;margin-right:-.62em}
 [data-input=keys] .pad [data-legend]{font-size:0}
 [data-input=keys] .pad [data-legend]:before{content:attr(data-legend);font-size:clamp(12px,.98vw,17px)}
+@media(min-width:900px){[data-input=keys] .pad [data-legend]:before{content:attr(data-legend) attr(data-more)}}
 [data-input=keys] .held{color:#fff}
 [data-input=keys] .pad .held kbd{color:#231736;background:#fff0b7;box-shadow:0 0 .7em #ffd44d99;translate:0 .12em}
-[data-input=keys] .pad-key :is(.pad-fill,.pad-wait){display:none}
-[data-input=keys] .pad [data-key=special] kbd{padding:0 .9em;box-shadow:0 .16em #0c0918,inset 0 0 0 1px #ff9b7c;background:#c8401f}
-[data-input=keys] .pad .empty kbd{background:#332b54;color:#b9aed8}
+/* Punches and kicks have the colours they have in the lists of moves. */
+[data-input=keys] .pad :is([data-key=jab],[data-key=cross],[data-key=hook]) kbd{background:#8f3c1b;box-shadow:0 .16em #0c0918,inset 0 0 0 1px #ff9b7c}
+[data-input=keys] .pad :is([data-key=shin],[data-key=front],[data-key=high]) kbd{background:#1b5a78;box-shadow:0 .16em #0c0918,inset 0 0 0 1px #5cc3ea}
+[data-input=keys] .pad [data-key=throw] kbd{background:#5a2c68;box-shadow:0 .16em #0c0918,inset 0 0 0 1px #c07fcb}
 
 /* Thumbs: sizes come from the hand first and from the screen second. */
 [data-input=touch]{
@@ -40,10 +39,10 @@
 [data-input=touch] .pad-deck{grid-template:repeat(3,var(--cell))/repeat(3,var(--cell));gap:var(--gap);padding-inline:3px max(var(--side),env(safe-area-inset-right))}
 [data-input=touch] .pad-deck kbd,[data-input=touch] .pad-ways span{display:none}
 [data-input=touch] .pad-ways kbd{font-size:clamp(24px,calc(var(--ways)*.17),36px)}
-[data-input=touch] :is([data-key=up],[data-key=high]){grid-area:1/2}[data-input=touch] :is([data-key=left],[data-key=jab]){grid-area:2/1}
-[data-input=touch] :is([data-key=right],[data-key=hook]){grid-area:2/3}[data-input=touch] [data-key=down]{grid-area:3/2}
-[data-input=touch] [data-key=front]{grid-area:1/1}[data-input=touch] [data-key=special]{grid-area:1/3}[data-input=touch] [data-key=cross]{grid-area:2/2}
-[data-input=touch] [data-key=throw]{grid-area:3/1}[data-input=touch] [data-key=guard]{grid-area:3/2/4/4}
+[data-input=touch] [data-key=up]{grid-area:1/2}[data-input=touch] :is([data-key=left],[data-key=jab]){grid-area:2/1}
+[data-input=touch] :is([data-key=right],[data-key=hook]){grid-area:2/3}[data-input=touch] :is([data-key=down],[data-key=front]){grid-area:3/2}
+[data-input=touch] [data-key=cross]{grid-area:2/2}[data-input=touch] [data-key=shin]{grid-area:3/1}[data-input=touch] [data-key=high]{grid-area:3/3}
+[data-input=touch] [data-key=throw]{grid-area:1/2/2/4}
 
 [data-input=touch] .pad-wheel{grid-area:1/1/4/4;position:relative;border-radius:50%;background:radial-gradient(circle,#171328 0 15%,#0000 15.6%),#2d2549;box-shadow:inset 0 0 0 2px #5a4d8c,0 3px #0c0918}
 [data-input=touch] .pad-wheel:before{content:'';position:absolute;inset:0;border-radius:50%;opacity:0;background:conic-gradient(from calc(66deg + var(--way,0deg)),var(--one) 48deg,#0000 0);mask:radial-gradient(circle,#0000 20%,#000 20.6%)}
@@ -52,27 +51,23 @@
 [data-input=touch] .pad-ways .held{color:#fff}
 
 [data-input=touch] .pad-deck .pad-key{--plate:#2d2549;--rim:#5a4d8c;flex-direction:column;font-size:clamp(13px,calc(var(--cell)*.235),18px);font-weight:800;line-height:1.12;background:var(--plate);box-shadow:inset 0 0 0 2px var(--rim),0 3px #0c0918;border-radius:.6em;overflow:hidden}
-[data-input=touch] .pad-deck [data-key=guard]{--plate:#143c55;--rim:#2f86ab;color:#a5ecff}
+[data-input=touch] .pad-deck :is([data-key=jab],[data-key=cross],[data-key=hook]){--plate:#5e2a1b;--rim:#d9704a}
+[data-input=touch] .pad-deck :is([data-key=shin],[data-key=front],[data-key=high]){--plate:#143c55;--rim:#2f86ab}
 [data-input=touch] .pad-deck [data-key=throw]{--plate:#4a2456;--rim:#95499f}
-[data-input=touch] .pad-deck [data-key=special]{--plate:#3a2130;--rim:#ff8f6d;color:#231736}
-[data-input=touch] .pad-deck .empty{color:#fff}
 [data-input=touch] .pad-deck .held{--plate:#fff0b7!important;--rim:#fff!important;color:#231736!important;translate:0 2px}
-[data-input=touch] .pad-deck [data-key=special]:after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--rim)}
-[data-input=touch] .held .pad-fill{opacity:.25}
-[data-input=touch] .pad-wait{display:none;font:italic 900 calc(var(--cell)*.62)/.86 var(--face);letter-spacing:0}
-[data-input=touch] .empty .pad-wait{display:block}
-[data-input=touch] .pad-deck .empty span{font-size:max(11px,.74em)}
 
 /* Sideways the stage needs every pixel, so the pad lies on top of it. */
 @media(orientation:landscape){
   [data-input=touch]{--cell:clamp(48px,14.2dvh,66px);--gap:clamp(6px,1.7dvh,9px);--ways:clamp(144px,40dvh,196px);--side:16px;--top:12px;--low:max(12px,env(safe-area-inset-bottom))}
   [data-input=touch] .pad{position:fixed;inset:auto 0 0;background:none;border:0;pointer-events:none}
   [data-input=touch] .pad>*{pointer-events:auto;align-content:end;transition:opacity .25s}
-  /* Nobody can act once the round is won, but everybody wants to see it. */
+  /* Nobody can act once the round is won or while a super move is announced, but
+     everybody wants to see it. */
   [data-input=touch] .pad.rest>*{opacity:.14}
   [data-input=touch] .pad-wheel{background:radial-gradient(circle,#171328a6 0 15%,#0000 15.6%),#2d2549b0;box-shadow:inset 0 0 0 2px #8f7fce99}
   [data-input=touch] .pad-deck .pad-key{--plate:#2d2549c9;--rim:#8f7fce99;box-shadow:inset 0 0 0 2px var(--rim)}
-  [data-input=touch] .pad-deck [data-key=guard]{--plate:#143c55d4;--rim:#3da0ccb0}
+  [data-input=touch] .pad-deck :is([data-key=jab],[data-key=cross],[data-key=hook]){--plate:#5e2a1bd4;--rim:#f08a63b0}
+  [data-input=touch] .pad-deck :is([data-key=shin],[data-key=front],[data-key=high]){--plate:#143c55d4;--rim:#3da0ccb0}
   [data-input=touch] .pad-deck [data-key=throw]{--plate:#4a2456d4;--rim:#b061bbb0}
   /* What stands at the bottom of the stage moves in between. */
   /* The bar an iPhone draws there would cross the letters. */
@@ -93,4 +88,4 @@
 }
 /* Pinching or scrolling in the heat of a fight would push the HUD off the screen. */
 .playing{touch-action:none;overscroll-behavior:none}
-.playing #overlay{touch-action:pan-y}
+.playing :is(#overlay,#drill){touch-action:pan-y}

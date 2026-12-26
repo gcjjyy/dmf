@@ -1,11 +1,16 @@
 // Listens with numbers: renders every cue and song in a browser and checks how
 // loud, how clean and how different they are, then uses the page like a player.
+//   node tests/sound-browser.mjs [address] [fighter …]
 // It starts a development server unless it is given the address of one. A build
-// does not serve the sources.
+// does not serve the sources. With numbers it only listens to those fighters.
 // CHROME_PATH selects a locally installed browser.
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
-import {host} from './host.mjs'
+import {roster} from '../src/roster.js'
+import {finisher,movesOf} from '../src/kits.js'
+import {shows} from '../src/kits/shows.js'
+import {mix} from '../src/sound-play.js'
+import {host,patience} from './host.mjs'
 
 const own=process.argv[2]?null:await host()
 const base=process.argv[2]||own.url,rate=48000
@@ -13,7 +18,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args
 const errors=[]
 async function open(context,href){
   const page=await context.newPage()
-  page.setDefaultTimeout(15000)
+  page.setDefaultTimeout(15000*patience)
   // The first visit waits for Vite to compile everything, long on a busy machine.
   page.setDefaultNavigationTimeout(60000)
   page.on('pageerror',e=>errors.push(e.message))
@@ -60,7 +65,7 @@ try{
   // Runs in the page and returns the left ear of what the desk puts out.
   const render=async(seconds,run,options={})=>new Float32Array(new Uint8Array(Buffer.from(await page.evaluate(async([seconds,run,options,rate])=>{
     const ctx=new OfflineAudioContext(2,seconds*rate,rate),load=(...names)=>Promise.all(names.map(name=>import('/src/'+name+'.js'))).then(list=>Object.assign({},...list))
-    const kit=await load('sound-desk','sound-play','sound-motifs','music','sound-bank')
+    const kit=await load('sound-desk','sound-play','music','sound-bank')
     const at=(t,go)=>ctx.suspend(t).then(()=>{go();ctx.resume()})
     await new Function('return '+run)()({...kit,ctx,at,seconds,desk:kit.desk(ctx),fresh:kit.desk},options)
     const data=(await ctx.startRendering()).getChannelData(0),bytes=new Uint8Array(data.buffer)
@@ -68,17 +73,17 @@ try{
     for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode.apply(null,bytes.subarray(i,i+32768))
     return btoa(text)
   },[seconds,run.toString(),options,rate]),'base64')).buffer)
-  const cue=(name,options)=>render(['ko','victory','defeat'].includes(name)?4.5:2.8,({desk,play},{name,options})=>{play(desk,name,{at:.05,...options})},{name,options})
+  const cue=(name,options,seconds=2.8)=>render(['ko','victory','defeat'].includes(name)?4.5:seconds,({desk,play},{name,options})=>{play(desk,name,{at:.05,...options})},{name,options})
 
   // No cue clicks at its start or end, none is lost and none hurts.
-  const levels={}
-  const check=async(label,name,options)=>{
-    const a=await cue(name,options),end=a.findLastIndex(x=>Math.abs(x)>1e-6)
-    assert.ok(a.every(Number.isFinite),label)
-    assert.ok(peak(a.subarray(0,.05*rate))<1e-4,label+' starts early')
-    assert.ok(end<a.length-10&&Math.abs(a[end])<2e-4,label+' breaks off')
+  const levels={},wrong=[],fine=(yes,what)=>{if(!yes)wrong.push(what)}
+  const check=async(label,name,options,seconds)=>{
+    const a=await cue(name,options,seconds),end=a.findLastIndex(x=>Math.abs(x)>1e-6)
+    fine(a.every(Number.isFinite),label+' is no sound')
+    fine(peak(a.subarray(0,.05*rate))<1e-4,label+' starts early')
+    fine(end<a.length-10&&Math.abs(a[end])<2e-4,label+' breaks off')
     levels[label]=loudest(a)
-    assert.ok(db(peak(a))<-1&&levels[label]>-37&&levels[label]<-11,label+' at '+levels[label].toFixed(1))
+    fine(db(peak(a))<-1&&levels[label]>-37&&levels[label]<-11,label+' at '+levels[label].toFixed(1)+' with a peak of '+db(peak(a)).toFixed(1))
     return a
   }
   for(const [kind,strengths] of [['punch',[0,1,2]],['kick',[0,1,2]],['slam',[2]]])for(const power of strengths){
@@ -94,11 +99,39 @@ try{
     }
   }
   for(const power of [0,1,2])await check('block '+power,'block',{power})
-  for(const name of ['ko','just','parry','armor','grab','tech','reach','leap','land','thud','dash','retreat','round','fight','hurry','tick','timeup',
-    'won','lost','draw','double','perfect','victory','defeat','ready','deny','move','confirm','back'])await check(name,name,{power:1})
-  const steps=await page.evaluate(async()=>(await import('/src/sound-motifs.js')).motifs.map(m=>m?.length||0))
-  for(const [skill,count] of steps.entries())for(let step=0;step<count;step++)await check('motif '+skill+'.'+step,'signature',{skill,step})
-  assert.equal(steps.filter(Boolean).length,12)
+  const rest=Object.keys(mix).filter(name=>!['hit','block','swing','mark','signature'].includes(name))
+  assert.ok(rest.length>30)
+  for(const name of rest)await check(name,name,{power:1})
+  // What the fighters bring along. Each move is heard, none like another one.
+  const only=process.argv.slice(3).map(Number),heard=only.length?roster.filter(({id})=>only.includes(id)):roster,alike=[]
+  for(const {id} of heard){
+    if(shows[id].mark)await check('mark of '+id,'mark',{id})
+    const first=new Map()
+    for(const {id:skill,name} of movesOf(id))fine(shows[id].sounds?.[skill]?.length,id+' has no sound for '+name)
+    for(const [skill,steps] of Object.entries(shows[id].sounds||{}))for(const [step,[,,,,seconds=1.2]] of steps.entries()){
+      const label=id+' '+skill+'.'+step,a=await check(label,'signature',{id,skill,step},seconds+1.8)
+      if(!step)first.set(skill,a)
+    }
+    // How two moves begin tells them apart before the blow.
+    const list=[...first]
+    for(const [i,[one,a]] of list.entries())for(const [two,b] of list.slice(i+1))if(!one.startsWith(two)&&!two.startsWith(one)){
+      let ab=0,aa=0,bb=0
+      for(let k=0;k<Math.min(a.length,b.length);k++){ab+=a[k]*b[k];aa+=a[k]*a[k];bb+=b[k]*b[k]}
+      if(Math.abs(ab)/Math.sqrt(aa*bb)>.97)alike.push(id+': '+one+' and '+two)
+    }
+  }
+  // A recording is as long as its list says. Whatever sounds longer breaks off there.
+  for(const {id} of heard)for(const [key,seconds,lasting] of await page.evaluate(async([id,first,rate])=>{
+    const {always,matchday}=await import('/src/sound-play.js'),{bench}=await import('/src/sound-desk.js'),list=[]
+    for(const job of [...id===first?always():[],...matchday([id],40,2)]){
+      const ctx=new OfflineAudioContext(job.channels||1,Math.ceil((job.seconds+.8)*rate),rate)
+      job.draw(bench(ctx),0)
+      const a=(await ctx.startRendering()).getChannelData(0)
+      list.push([job.key,job.seconds,a.findLastIndex(x=>Math.abs(x)>.002)/rate])
+    }
+    return list
+  },[id,heard[0].id,rate]))fine(lasting<=seconds,key+' lasts '+lasting.toFixed(2)+' and not '+seconds+' seconds')
+  assert.deepEqual([...wrong,...alike.map(text=>'the same beginning for '+text)],[])
   console.log('Sound: '+Object.keys(levels).length+' cues between '+Math.min(...Object.values(levels)).toFixed(0)+' and '+Math.max(...Object.values(levels)).toFixed(0)+' dBFS, none clicks')
 
   // Every song keeps its level without a hole, played live or from memory.
@@ -128,18 +161,18 @@ try{
   }
   // Both fighters strike in one frame, one falls, in the last seconds, at full
   // volume: still no clipping.
-  const crash=await render(5,({desk,play,player,at},)=>{
+  const crash=await render(5,({desk,play,player,at},{last})=>{
     const p=player(desk)
     desk.level({effects:1,music:1})
     p.show('fight',{ids:[1,2]});p.mood(2)
     for(let t=.1;t<4.5;t+=.1)at(t,()=>p.pump())
     at(2.25,()=>{
-      play(desk,'ko',{kind:'kick',power:2,skill:12,counter:1,pan:.1})
-      play(desk,'signature',{skill:12,step:2});play(desk,'signature',{skill:6,step:1})
+      play(desk,'ko',{kind:'kick',power:2,id:1,skill:'finish2',counter:1,pan:.1})
+      play(desk,'signature',{id:1,skill:'finish2',step:2});play(desk,'signature',{id:2,skill:last,step:0});play(desk,'super',{})
       for(const name of ['hit','thud','block','swing'])play(desk,name,{power:2,kind:'kick',pan:-.1})
       for(const name of ['land','parry','armor','tick','hurry','fight'])play(desk,name,{power:1})
     })
-  })
+  },{last:finisher(2).id})
   assert.ok(db(peak(crash))<-1,'pile-up at '+db(peak(crash)).toFixed(2))
   console.log('Sound: seven songs in place, a pile-up peaks at '+db(peak(crash)).toFixed(1)+' dBFS')
   await context.close()
@@ -148,7 +181,7 @@ try{
   const visitor=await browser.newContext({viewport:{width:1280,height:800}})
   await visitor.addInitScript(()=>{
     // The card with the keys has a test of its own.
-    localStorage.setItem('dmf.primer','1')
+    localStorage.setItem('dmf.primer.2','1')
     const Real=window.AudioContext,{connect}=AudioNode.prototype
     window.heard={made:0}
     window.AudioContext=class extends Real{constructor(o){super(o);heard.ctx=this;heard.made++;heard.ear=this.createAnalyser();heard.ear.fftSize=32768}}

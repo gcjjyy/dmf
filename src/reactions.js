@@ -114,8 +114,19 @@ function getUp(f,q){
   return between(from,to,smooth((u-a)/(b-a)))
 }
 
+// Somebody else decides where the body hangs, see `carry` in kits.js.
+function dragged(f,q,{pitch,style}){
+  const t=f.frame,shake=sin(t*1.7)*.05*max(0,1-t/12)
+  // On his feet and unable to get away: every blow goes through him.
+  if(style==='stand'||!style&&Math.abs(pitch)<.2&&(f.lift||0)<.15)return struck({...f,stun:max(3,18-t)},q)
+  if(style==='hang')return limp(q,{y:.86*q.leg,pitch:.10+pitch+shake,nod:-.35,arms:[[.05,-.60,.10],[.02,-.61,.12]],legs:[[.10+shake,-.86],[-.06-shake,-.84]],floor:f.lift||0})
+  const u=min(1,Math.abs(pitch)/1.5),kick=.12*sin(t*.6)
+  return limp(q,{x:-.06*u,y:mix(.86*q.leg,.30*q.leg,u*(1-min(1,(f.lift||0)*1.4))),pitch,fold:-.16*sin(PI*u),nod:-.2,
+    arms:[[.40,-.10+kick,.2],[.34,.05-kick,.24]],legs:[[.22+kick,-.72],[.08-kick,-.78]],floor:f.lift||0})
+}
 function seized(f,q,rival){
   const hold=rival&&grip(rival)
+  if(hold?.own)return dragged(f,q,hold)
   const turn=hold?.turn??0,over=hold?.over
   const pull=1-ease(0,.22,turn)
   if(turn<=0){
@@ -187,6 +198,7 @@ export function between(a,b,t){
     if(Array.isArray(b[key])){
       if(Array.isArray(a[key]))p[key]=b[key].map((x,j)=>a[key][j]+(turning.has(key)?near(x-a[key][j]):x-a[key][j])*t)
     }else if(key==='hipYaw')p[key]=mix(a[key],b[key],t)
+    else if(key==='size')p[key]=mix(a[key]??1,b[key],t)
   }
   if(a.hipPitch||b.hipPitch){
     const from=a.hipPitch||0

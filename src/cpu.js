@@ -5,12 +5,15 @@
 // since, assuming that the other player simply carries on. Every decision in
 // instinct.js reads this belief. Nothing can be answered faster than the delay,
 // while a long recovery or a jump in progress is anticipated the way a person
-// would. The numbers behind the three levels are in tactics.js.
+// would. The numbers behind the three levels are in tactics.js, and what its own
+// moves are good for against this opponent it finds out in repertoire.js.
 //
 // Memory hangs on the match object, so the match itself stays plain data.
-import {bits,stepMatch} from './combat.js'
-import {levels,habits,styles} from './tactics.js'
-import {both,clamp,copy,decide,habit,posture,react,reach,roll,span,standing} from './instinct.js'
+import {stepMatch} from './combat.js'
+import {bits} from './commands.js'
+import {levels,habits,styles,against} from './tactics.js'
+import {both,clamp,copy,decide,habit,posture,react,reach,roll,span,standing,steer} from './instinct.js'
+import {book,neutral,read,reader,sortsOf} from './repertoire.js'
 
 const minds=new WeakMap()
 export const mindOf=(s,seat=1)=>minds.get(s)?.[seat]
@@ -20,14 +23,28 @@ function wake(seat,seed){
     past:[],now:null,seen:null,guess:0,          // pictures and belief
     plan:null,mode:'',mask:0,tick:-1,side:0,turn:-99,
     round:0,grace:0,keep:0,breath:0,wary:0,nerve:0,blur:0,low:false,until:0,
+    toward:0,away:0,gap:0,                        // the directions as bits, and the distance
+    slid:0,                                       // how much further back it may be in its belief than on the stage
     known:-1,judged:-1,passed:-1,hp:[100,100],trial:'',plight:'',
-    favourite:'',rote:0,after:{},                 // their last action, how often in a row, and what follows it
+    flying:0,spared:0,                            // the last shot it has thought about
+    favourite:'',rote:0,after:{},next:{},         // their last action, how often in a row, what follows on which
     rush:0,                                       // the share of dashes in what they do
     hops:0,hopped:-99,                            // jumps in a row without a blow, and the last one
-    tally:Object.fromEntries(habits.map(k=>[k,0])),taste:{},mood:{}}
+    book:null,reader:reader(),page:0,              // what its own moves are good for, and how far it has read
+    uses:null,sorts:[],shown:{},hoard:null,       // their names and sorts, how often it has done them, whether it charges
+    tally:Object.fromEntries(habits.map(k=>[k,0])),taste:{},mood:{},wariness:{drift:0}}
   // Nobody is the same every day.
-  for(const k of ['throw','leap','special','lowkick','sweep','jab','front','high','step'])m.mood[k]=(roll(m)-.5)*3
+  for(const k of ['throw','leap','lowkick','sweep','jab','front','high','step'])m.mood[k]=(roll(m)-.5)*3
   return m
+}
+// Who is standing there, and what have I got for him?
+function meet(m,s){
+  const {id}=s.fighters[m.seat],other=s.fighters[1-m.seat].id
+  m.book=book(id,other)
+  m.uses=new Map(m.book.uses.map(use=>[use.name,use]))
+  m.sorts=sortsOf(id)
+  for(const use of m.book.uses)m.mood[use.name]=(roll(m)-.5)*3
+  for(const sort of sortsOf(other))for(const k in against[sort])m.wariness[k]=(m.wariness[k]||0)+against[sort][k]
 }
 
 function see(m,s){
@@ -48,8 +65,14 @@ function see(m,s){
   m.me=m.now.fighters[seat]
   m.foe=m.now.fighters[1-seat]
   m.gap=Math.abs(m.foe.x-m.me.x)
-  m.toward=m.foe.x>m.me.x?bits.right:bits.left
+  // Somebody right overhead is on neither side, and no reason to turn the stick.
+  if(m.gap>.07||!m.toward)m.toward=m.foe.x>m.me.x?bits.right:bits.left
   m.away=m.toward^3
+  // Hands go up as soon as a kick is on its way, and feet stand still with them. Of a
+  // kick from above the belief learns later, and goes on walking until then.
+  const {me,foe}=m
+  if(foe.move!=='jump'||foe.leap<21)m.slid=0
+  else if(foe.leap<30&&me.move==='walk'&&me.hold&m.away)m.slid+=me.speed/60
 }
 
 // What the other player tends to do near us. Old impressions fade.
@@ -62,46 +85,45 @@ function study(m){
   }
   if(other.serial!==m.known){
     m.known=other.serial
-    const what=habit(other)
+    const what=habit(other),name=other.skill||other.move
     if(what)count(what,1)
     // The same move again, or at least the one that followed it last time.
-    m.rote=other.move===m.favourite?Math.min(m.rote+1,8):
-      m.after[m.favourite]===other.move?Math.max(m.rote>>1,Math.min(m.rote+1,4)):m.rote>>1
-    m.after[m.favourite]=other.move
-    m.favourite=other.move
+    m.rote=name===m.favourite?Math.min(m.rote+1,8):
+      m.after[m.favourite]===name?Math.max(m.rote>>1,Math.min(m.rote+1,4)):m.rote>>1
+    m.after[m.favourite]=name
+    const row=m.next[m.favourite]||={}
+    for(const k in row)row[k]*=.85
+    if(what)row[what]=(row[what]||0)+1
+    m.favourite=name
     m.rush+=((other.move==='dash')-m.rush)*.2
-  }else if(m.seen.tick%12===0&&Math.abs(other.x-own.x)<2.2&&!other.stun&&['idle','walk','squat','guard'].includes(other.move))
+  }else if(m.seen.tick%12===0&&Math.abs(other.x-own.x)<2.2&&!other.stun&&neutral.has(other.move))
     count(posture(other),.35)
   // Taking damage unsettles, dealing it encourages. Both wear off.
   m.nerve=clamp(m.nerve*.997+(own.hp-m.hp[0]-other.hp+m.hp[1])/34,-1,1)
   m.hp=[own.hp,other.hp]
 }
 
-// Nobody turns on the spot. A new direction needs a moment without one.
-function steer(m,mask){
-  const side=mask&3
-  if(!side||side===3)return mask
-  if(side!==m.side&&m.tick-m.turn<7)return mask&~3
-  m.side=side
-  m.turn=m.tick
-  return mask
-}
-
+// Ticks of scratch matches it plays in its head with every tick of the real one,
+// while a round is announced and while it is being fought.
+const leisure=80, passing=18
 // Between rounds. Size up the opponent while the round is being announced.
 function idle(m,s){
   m.now=m.plan=null
-  m.round=m.nerve=m.breath=m.wary=0
+  m.round=m.nerve=m.breath=m.wary=m.flying=m.spared=0
   m.hp=[100,100]
   m.past.push(copy(s))
   if(m.past.length>m.level.delay+1)m.past.shift()
+  if(!m.book)meet(m,s)
   const move=standing[s.tick%standing.length],[a,b]=s.fighters
   reach(a.id,b.id,move)
   reach(b.id,a.id,move)
+  m.page=read(m.book,m.reader,leisure)
   return 0
 }
 
-const attacks=2016
+const attacks=2032
 function think(m,s){
+  if(!m.book)meet(m,s)
   if(!m.round++){
     const {id}=s.fighters[m.seat],other=s.fighters[1-m.seat].id,own=reach(id,other,'front')
     m.grace=span(m,m.level.grace)
@@ -109,6 +131,7 @@ function think(m,s){
     // end of the longer leg.
     m.keep=Math.max(own+styles[id].keep,Math.min(own+.4,reach(other,id,'front')+.06))
   }
+  m.page=read(m.book,m.reader,passing)
   see(m,s)
   study(m)
   m.plan=react(m)||m.plan

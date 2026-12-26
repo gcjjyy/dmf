@@ -1,17 +1,20 @@
-// A practice match: the drill of the engine, a partner who keeps doing one
-// thing, and a record of what worked. The buttons and lists are in
-// training-panel.js.
-import {stepMatch,bits,wall,grabRange} from './combat.js'
-import {clips,strikes,skills,string,stage,traits} from './arsenal.js'
-import {commands} from './controls.js'
+// A practice match: the drill of the engine, a partner who keeps doing one thing,
+// and a record of what worked. The buttons and lists are in training-panel.js.
+import {grabRange,stepMatch,wall} from './combat.js'
+import {clips,gauge,stage,strikes,traits} from './arsenal.js'
+import {bits,directions,heading,maskOfWay,numpad} from './commands.js'
 import {cpuInput} from './cpu.js'
 import {guide,nameOf} from './guide.js'
-import {drill,calm,keysOf,maskFor,player,range,attackOf,start as opening} from './demo.js'
+import {calm,drill,player} from './hands.js'
+import {movesOf,own,skillOf} from './kits.js'
+import {landed as striking} from './lessons.js'
+import {reach} from './measure.js'
+import {crowded} from './shots.js'
 
 export const partners=[
   ['still','가만히'],['duck','앉기'],['jump','뛰어들기'],
   ['guard','서서 막기'],['low','앉아 막기'],['cpu','CPU'],
-  ['jab','잽'],['throw','잡기'],['special','전용기']
+  ['jab','잽'],['throw','잡기'],['skill','기술']
 ]
 // Where the two stand after a restart: as in a match, or the partner in a corner.
 export const places=[['left','왼쪽 구석'],['middle','가운데'],['right','오른쪽 구석']]
@@ -19,81 +22,88 @@ const near=1.2, spots={left:[near-wall,-wall],middle:[-stage.home,stage.home],ri
 
 const helpless=f=>['hurt','air','down','rise','held'].includes(f.move)
 const pause=45
-// Walk up, or back where a jump needs `room`, attack, take a breath, again.
-function* attack(s,steps,reach,room=0){
+// Walk up, or back where a jump needs `room`, attack, take a breath, again. `may`
+// tells whether the attack can come out at all.
+function* attack(s,steps,reach,{room=0,may=()=>true}={}){
   const [foe,me]=s.fighters
   const way=()=>{
     const gap=Math.abs(foe.x-me.x)
-    return gap>reach?'right':gap<room&&Math.abs(me.x)<wall?'left':''
+    return gap>reach?6:gap<room&&Math.abs(me.x)<wall?4:5
   }
   for(let turn=0;;turn++){
-    const step=steps[turn%steps.length]
     let rest=pause
-    while(rest||way()||helpless(foe)||!calm(me)||me.cooldown&&step.startsWith('special')){
+    while(rest||way()!==5||helpless(foe)||!calm(me)||!may()){
       if(rest&&calm(me))rest--
-      yield calm(me)&&way()&&!helpless(foe)?maskFor([way()],me.face):0
+      yield calm(me)&&!helpless(foe)?maskOfWay(way(),me.face):0
     }
-    const script=player(s,1,{steps:[step]})
+    const side=player(s,1,{steps:[steps[turn%steps.length]]})
     // Struck in the middle of it he starts anew.
-    while(!script.done&&!helpless(me))yield script.next()
+    while(!side.done&&!helpless(me))yield side.next()
   }
 }
-function* behave(s,kind){
-  const [{id:foe},{id}]=s.fighters,close=grabRange({id},{id:foe})
+// Whoever only guards holds back while something is coming, and stands otherwise.
+const menacing=(s,f)=>!!strikes[f.move]||f.move==='special'||s.shots.some(e=>s.fighters[e.seat]===f&&e.hits>0)
+function* behave(s,kind,skill){
+  const [foe,me]=s.fighters,{id}=me,close=grabRange({id},{id:foe.id})-.06
   // From where a match begins the kick comes down in front of the other one.
-  if(kind==='jump')yield* attack(s,['airkick'],(opening+.3)*traits[id].leap,opening*traits[id].leap)
-  if(kind==='jab')yield* attack(s,['jab'],Math.max(close-.1,range(id,'jab')*.85))
-  if(kind==='throw')yield* attack(s,['throw'],close-.06)
-  // A signature move with two rhythms shows both of them in turn.
-  if(kind==='special')yield* attack(s,skills[id].delay?['special','special+']:[attackOf(id)],
-    Math.max(close-.06,range(id,attackOf(id))*.8))
-  while(true)yield kind==='cpu'?cpuInput(s):kind==='still'?0:maskFor(keysOf(kind)[0])
+  if(kind==='jump')yield* attack(s,['airkick'],(stage.home*2+.3)*traits[id].leap,{room:stage.home*2*traits[id].leap})
+  if(kind==='jab')yield* attack(s,['jab'],Math.max(close,reach(id,'jab')*.85))
+  if(kind==='throw')yield* attack(s,['throw'],close)
+  // Light, medium and heavy in turn.
+  const move=kind==='skill'&&own(id,skill)
+  if(move){
+    const steps=move.keys.length>2?[0,1,2].map(force=>skill+':'+force):[skill]
+    yield* attack(s,steps,Math.min(3.2,Math.max(close,reach(id,steps[0])*.8)),{may:()=>!crowded(s,1,move)})
+  }
+  while(true)yield kind==='cpu'?cpuInput(s):kind==='duck'?bits.down:kind==='low'?maskOfWay(1,me.face):
+    kind==='guard'&&(menacing(s,foe)||me.stun)?maskOfWay(4,me.face):0
 }
 
 // Who may act first when both let go of the buttons now, and by how many ticks.
-// Played out on a copy, so it holds for every move and every body.
-const contact=new Set(['hit','ko','block','just','parry','armor','tech'])
-function lead(s){
+// Played out on a copy, so it holds for every move and every body, and a few ticks at a
+// time, or a phone would stand still at every blow.
+const contact=new Set(['hit','ko','block','just','parry','armor','tech']), portion=12
+function* weigh(s){
   const copy=structuredClone(s),free=[0,0]
-  for(let i=1;i<300&&!(free[0]&&free[1]);i++){
-    const aloft=copy.fighters.map(f=>f.leap>0)
+  for(let i=1;i<400&&!(free[0]&&free[1]);i++){
+    if(i%portion===0)yield
+    const aloft=copy.fighters.map(f=>f.leap>0),frozen=copy.stop>0||!!copy.flash
     stepMatch(copy,[0,0])
     if(copy.fx.some(e=>e.tick===copy.tick&&contact.has(e.type)))free.fill(0)
-    // A landing ends one tick before the next move can begin.
-    copy.fighters.forEach((f,k)=>{if(calm(f))free[k]||=i+(aloft[k]?1:0)})
+    // A landing ends one tick before the next move can begin, and nobody can act while
+    // the blow holds both still.
+    if(!frozen)copy.fighters.forEach((f,k)=>{if(calm(f))free[k]||=i+(aloft[k]?1:0)})
   }
   return free[1]-free[0]
 }
 
 // Everything there is to try with a fighter, each under a key of its own.
-export const keyOf=({row})=>typeof row==='string'?row:(row.steps||row).join(' ')
+const around=['throw','over','dash','back','across'], safely=['guard','low','just','duck','antiair','tech']
 export function goals(id){
-  const {skill,combos,groups}=guide(id)
-  const forms=skill.forms.filter(({row})=>row!=='special')
+  const {moves,combos,blows,rules}=guide(id),pick=keys=>keys.map(key=>rules.find(rule=>rule.key===key))
+  // A part that follows more than one move stands there once.
+  const all=moves.flatMap(move=>[move,...move.parts])
   return [
-    ['전용기',[{row:'special',keys:skill.keys,name:skill.name},...forms]],
-    ['콤보',combos],...groups.map(({title,moves})=>[title,moves])
-  ].map(([title,list])=>({title,list:list.map(entry=>({key:keyOf(entry),name:entry.name,keys:entry.keys}))}))
+    ['기술',all.filter(({key},i)=>all.findIndex(other=>other.key===key)===i)],['콤보',combos],
+    ...blows.map(({title,moves})=>[title+' 치기',moves]),
+    ['잡기와 이동',pick(around)],['막기',pick(safely)]
+  ].map(([title,list])=>({title,list:list.map(({key,name,steps})=>({key,name,steps}))}))
 }
-// The blows a list of buttons lands. Another jab goes on with the string, those
-// blows carry a mark. A signature move that has a quick version is only the
-// long one while held.
-const tapped=move=>move+'~', next=blow=>string[blow?.replace('~','')]
-const blowsOf=(id,row)=>row.reduce((blows,step)=>[...blows,...step.startsWith('special')?
-  skills[id].pulses.map(()=>step==='special'&&skills[id].quick?'quick':'special'):
-  [step==='jab'&&next(blows.at(-1))?tapped(next(blows.at(-1))):step]],[])
-// A row that asks for the jab button alone wants nothing else. Any other row
-// does not mind where its blows came from.
-const ends=(route,blows)=>blows.length<=route.length&&blows.every((move,i)=>[move,tapped(move)].includes(route.at(i-blows.length)))
-const directions=['left','up','down','right'], holds=bits.left|bits.right|bits.up|bits.down|bits.guard
-const strokes=commands.map(([action])=>action).filter(action=>!directions.includes(action)&&action!=='throw')
-const blowKeys=[...strokes.filter(action=>action!=='guard'),'throw']
+// What only goes on by itself belongs to the move it came out of.
+function rootOf(id,name){
+  const mother=own(id,own(id,name)?.part)
+  return mother&&[...mother.hits,mother.grab,mother.parry].some(from=>from?.go===name)?rootOf(id,mother.id):name
+}
+const blowsOf=(id,steps)=>striking(id,steps).map(({id:name})=>rootOf(id,name)).filter((name,i,list)=>strikes[name]||name!==list[i-1])
+const ends=(route,blows)=>blows.length<=route.length&&blows.every((name,i)=>name===route.at(i-blows.length).name)
 
-export function createTraining(a,b,{partner='still',place='middle',free=true,landed=new Set}={}){
-  const book=guide(a),known=new Set(goals(a).flatMap(({list})=>list.map(({key})=>key)))
-  const combos=book.combos.map(entry=>[keyOf(entry),blowsOf(a,entry.row)])
-  let s,theirs,was,route,side,from,after,hopped,grabbed,typed,last=0
-  let report=null,combo=null,best=null,inputs=[]
+const ways=['left','up','down','right'], strokes=Object.keys(bits).filter(action=>!ways.includes(action))
+export function createTraining(a,b,{partner='still',skill=movesOf(b)[0]?.id,place='middle',free=true,landed=new Set}={}){
+  const known=new Set(goals(a).flatMap(({list})=>list.map(({key})=>key)))
+  const combos=guide(a).combos.map(({key,steps})=>[key,blowsOf(a,steps)])
+  // `met` tells whether what he is doing has reached anybody, every part of it.
+  let s,theirs,was,route,side,met=false,last=0,quiet=0,rested=false
+  let report=null,weighing=null,combo=null,best=null,inputs=[]
   const land=key=>{if(known.has(key))landed.add(key)}
 
   function start(){
@@ -104,91 +114,101 @@ export function createTraining(a,b,{partner='still',place='middle',free=true,lan
     s.fighters.forEach((f,i)=>{
       f.x=spots[place][i]
       f.face=Math.sign(spots[place][1-i]-f.x)
+      f.gauge=free?gauge.full:0
     })
-    theirs=behave(s,partner)
-    was=s.fighters.map(f=>({...f}));route=[]
+    theirs=behave(s,partner,skill)
+    was=s.fighters.map(f=>({...f}));route=[];weighing=null
     return s
   }
 
-  // What was pressed, latest first. A direction or guard that is still held
-  // when a button follows belongs to that button.
+  // What was pressed, latest first: a direction and the buttons that went down while
+  // it was held. `apart` marks what came after a rest.
   function record(mask){
-    const edge=mask&~last,[latest]=inputs
+    const pressed=strokes.filter(action=>mask&~last&bits[action]),dir=numpad(mask&directions),[latest]=inputs
+    const turned=dir!==numpad(last&directions)&&dir!==5
     last=mask
-    if(latest?.open)latest.open=(latest.mask&mask)===latest.mask
-    if(!edge)return
-    const toss=!!(edge&bits.jab&&mask&bits.guard)
-    const pressed=strokes.filter(action=>edge&bits[action]&&!(toss&&(action==='jab'||action==='guard')))
-    if(mask&bits.guard&&!toss&&!pressed.includes('guard'))pressed.unshift('guard')
-    if(toss)pressed.unshift('throw')
-    inputs=[{keys:[...directions.filter(action=>mask&bits[action]),...pressed],mask,open:!(edge&~holds)},
-      ...inputs.slice(latest?.open?1:0,11)]
+    if(mask)quiet=0
+    else if(++quiet>24)rested=true
+    if(!turned&&!pressed.length)return
+    const apart=rested
+    rested=false
+    // The button of a motion goes down with its last direction.
+    if(!turned&&latest&&latest.dir===dir&&!latest.buttons.length&&dir!==5)inputs=[{...latest,buttons:pressed},...inputs.slice(1)]
+    else inputs=[{dir,buttons:pressed,apart,move:''},...inputs.slice(0,17)]
   }
 
-  // In a trade the other blow may already have ended this move. The tick before
-  // still knows what it was.
+  // In a trade the other blow may already have ended this move. The tick before still
+  // knows what it was.
   function tell(mine,move,result,event={}){
-    const {id,quick}=was[mine?0:1],{skill}=guide(id)
-    const short=quick&&skill.forms.find(({row})=>row==='quick')
-    // Where a grab would have thrown to is only settled when it holds. And what
-    // goes through a guard or a shoulder plate is no part of the event.
+    const {id}=was[mine?0:1]
+    // What goes through a guard or a shoulder plate is no part of the event.
     const [then,now]=[was,s.fighters].map(pair=>pair[mine?1:0].hp)
-    report={mine,result,name:move==='special'?(short||skill).name:move==='throw'&&result!=='hit'?'잡기':nameOf(move),
-      damage:event.amount||(contact.has(result)?Math.max(0,then-now):0),counter:!!event.counter,punish:!!event.punish,lead:null}
+    report={mine,result,name:nameOf(id,move),damage:event.amount||(contact.has(result)?Math.max(0,then-now):0),
+      counter:!!event.counter,punish:!!event.punish,lead:null}
+    weighing=null
   }
   function strike(e){
-    const [,foe]=s.fighters,[before,them]=was,mine=!e.attacker
-    const move=e.move==='toss'?s.fighters[e.attacker].toss<0?'over':'throw':e.move
+    const [,foe]=s.fighters,[,them]=was,mine=!e.attacker
+    const move=e.skill||(e.move==='toss'?s.fighters[e.attacker].toss<0?'over':'throw':e.move)
     tell(mine,move,'hit',e)
     if(!mine)return
-    const blow=move==='special'&&before.quick?'quick':move,step=typed==='jab'&&(move==='cross'||move==='hook')?tapped(move):blow
-    route=e.combo===1?[step]:[...route,step]
+    const name=rootOf(a,move),number=foe.by
+    if(e.combo===1)route=[]
+    if(!route.length||name!==route.at(-1).name||strikes[name]&&number!==route.at(-1).number)route.push({name,number})
     combo={hits:e.combo,damage:foe.loss}
     if(combo.damage>=(best?.damage||0))best=combo
-    land(blow)
-    if(move==='upper'&&them.leap)land('antiair')
-    if(move==='special'&&before.wait)land('late')
-    if((move==='throw'||move==='over')&&grabbed)land('special throw')
-    if(move==='special'&&Math.abs(from)>wall-.5&&Math.abs(foe.x)>wall-.5)land('corner')
-    if(ends(route,blowsOf(a,['jab','jab','jab'])))land('string')
+    if(strikes[move]||move==='throw'||move==='over')land(move)
+    if((strikes[move]||own(a,move))&&them.leap&&!s.fighters[0].leap)land('antiair')
     for(const [key,blows] of combos)if(ends(route,blows))land(key)
   }
   function observe(){
     const [me,foe]=s.fighters,[before]=was,news=s.fx.filter(e=>e.tick===s.tick)
-    const begun=me.move!==before.move||me.serial!==before.serial
+    const begun=me.move!==before.move||me.serial!==before.serial||me.skill!==before.skill
     if(begun){
       // A broken grab pushes both back, that is no step of anybody.
       if(me.move==='dash'||me.move==='back'&&!news.some(e=>e.type==='tech'))land(me.move)
-      if(me.move==='special')from=me.x
-      // Straight out of the signature move, not after it has run out.
-      after=before.move==='special'&&before.frame<clips.special.frames
-      if(after&&me.move==='front'&&report?.mine&&(report.result==='block'||report.result==='just'))land('special front')
-      if(me.move==='throw')grabbed=after
-      if(me.leap===1){side=Math.sign(foe.x-me.x);hopped=after}
-      typed=inputs.find(({keys})=>keys.some(key=>blowKeys.includes(key)))?.keys.at(-1)
+      if(me.leap===1)side=Math.sign(foe.x-me.x)
+      // A move of his own counts as soon as it comes out, that is what the hands learn.
+      if(me.move==='special'){
+        land(me.skill)
+        const {name,part}=skillOf(me),at=inputs.findIndex(({buttons})=>buttons.length)
+        if(name&&at>=0&&!(part&&rootOf(a,me.skill)!==me.skill))inputs=inputs.with(at,{...inputs[at],move:name})
+      }
     }
     // Over the partner, not under him while he jumps.
     if(before.leap&&!me.leap&&calm(me)&&Math.sign(foe.x-me.x)===-side&&Math.sign(before.dir)===side)land('across')
     // A high strike of the partner that went over my head.
     if(strikes[foe.move]?.level==='high'&&!foe.touch&&foe.frame===clips[foe.move].active[1]+1&&
-      me.move==='squat'&&Math.abs(foe.x-me.x)<range(b,foe.move))land('duck')
-    const swung=strikes[before.move]||before.move==='throw'||before.move==='special'&&before.frame>=clips.special.frames
-    if(begun&&swung&&!before.touch&&!helpless(me)&&!['throw','toss'].includes(me.move))tell(true,before.move,'miss')
+      me.move==='squat'&&Math.abs(foe.x-me.x)<reach(b,foe.move))land('duck')
+    const swung=(strikes[before.move]||before.move==='throw'||before.move==='special'&&!me.touch)&&!before.touch&&!met
+    if(begun&&swung&&me.move!=='special'&&!helpless(me)&&!['throw','toss'].includes(me.move)&&!(before.move==='special'&&!attacks(before)))
+      tell(true,before.skill||before.move,'miss')
+    if(begun&&!(me.move==='special'&&skillOf(me).part))met=false
     for(const e of news){
-      const mine=!e.attacker,move=e.move||was[e.attacker].move
+      const mine=!e.attacker,actor=was[e.attacker],move=e.skill||e.move||actor.skill||actor.move
+      if(mine&&contact.has(e.type))met=true
       if(e.type==='hit'||e.type==='ko')strike(e)
       else if(e.type==='tech')tell(before.move!=='held','throw','tech')
       else if(contact.has(e.type))tell(mine,move,e.type)
-      if(mine&&hopped&&move==='airkick'&&contact.has(e.type))land('again')
-      if(!mine&&me.hold&bits.guard&&(e.type==='block'||e.type==='just'))land(me.hold&bits.down?'low':'guard')
+      // Between two blows of one attack a guard holds by itself. That one is not his.
+      if(!mine&&(e.type==='block'||e.type==='just')&&heading(me.hold)===-Math.sign(foe.x-me.x))land(me.hold&bits.down?'low':'guard')
       if(!mine&&e.type==='just')land('just')
       if(e.type==='tech'&&before.move==='held')land('tech')
     }
-    if(news.some(e=>contact.has(e.type)))report.lead=lead(s)
+    // As long as he holds on to somebody nobody is free to act.
+    if(news.some(e=>contact.has(e.type)&&!e.held))weighing=weigh(s)
+    const {done,value}=weighing?.next()||{}
+    if(done){report={...report,lead:value};weighing=null}
     was=s.fighters.map(f=>({...f}))
+  }
+  // Something that was meant to strike and has nothing under way any more.
+  const attacks=({id,skill,force})=>{
+    const move=own(id,skill,force)
+    return !!move&&(move.hits.length>0||!!move.grab)&&!move.shots.length
   }
 
   start()
+  const again=()=>{theirs=behave(s,partner,skill)}
   return {
     landed,
     get match(){return s},
@@ -197,7 +217,9 @@ export function createTraining(a,b,{partner='still',place='middle',free=true,lan
     get best(){return best},
     get inputs(){return inputs},
     get partner(){return partner},
-    set partner(kind){partner=kind;theirs=behave(s,kind)},
+    set partner(kind){partner=kind;again()},
+    get skill(){return skill},
+    set skill(id){skill=id;if(partner==='skill')again()},
     get place(){return place},
     set place(name){place=name},
     get free(){return free},
@@ -205,9 +227,14 @@ export function createTraining(a,b,{partner='still',place='middle',free=true,lan
     restart:start,
     step(mask){
       record(mask)
+      // Whoever only guards has had his hands up all along. Without this every quick blow
+      // would meet a guard that has just gone up, and the numbers of a just guard.
+      if(partner==='guard')s.fighters[1].rested=0
       stepMatch(s,[mask,theirs.next().value])
-      // The CPU plays as in a real match and has to wait.
-      if(free)for(const f of s.fighters.slice(0,partner==='cpu'?1:2))f.cooldown=0
+      // The CPU plays as in a real match and has to earn it. Whoever repeats a move on
+      // request may always do so.
+      if(free&&s.fighters[0].move!=='special')s.fighters[0].gauge=gauge.full
+      if(partner!=='cpu')s.fighters[1].gauge=gauge.full
       observe()
       return s
     }

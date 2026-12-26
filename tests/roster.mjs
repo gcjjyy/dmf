@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import {Scene, Vector3} from 'three'
 import {fighter} from '../src/fighter.js'
-import {movesFor, pose} from '../src/motion.js'
+import {maneuvers, movesFor, pose} from '../src/motion.js'
 import {physique} from '../src/physique.js'
 import {stride} from '../src/arena-motion.js'
 import {combatPose} from '../src/combat.js'
 import {fighterId,roster} from '../src/roster.js'
-import {statSync} from 'node:fs'
+import {finisher,movesOf} from '../src/kits.js'
+import {spoken} from '../src/spelling.js'
+import {readFileSync,statSync} from 'node:fs'
 
 const scene=new Scene()
 const rig=fighter(scene)
@@ -34,7 +36,8 @@ for(const {id,name} of roster){
     assert.equal(normal.count,color.count)
     for(const attr of [position,color,normal])assert.ok(attr.array.every(Number.isFinite),name+' '+mesh.name)
   }
-  for(const move of [...movesFor(id),{id:'special',frames:60}]){
+  // What everybody can do. The moves of their own are looked at in kits.mjs.
+  for(const move of [...movesFor(id),...maneuvers]){
     let pivot,previous
     if(move.id==='idle'){
       rig(pose('idle',move.frames,id),null,view)
@@ -115,5 +118,12 @@ for(const {id} of roster){
       assert.ok(Math.abs(a[1]-b[1])<.13,'fighter '+id+' walks '+(a[1]-b[1]).toFixed(2)+' m taller than he can be hit')
     }
   }
+}
+// The README lists what everybody can do.
+{
+  const tight=skill=>spoken(skill).replace(/([↙↓↘←→↖↑↗]) (?=[↙↓↘←→↖↑↗])/g,'$1'),name=skill=>skill.name+' '+tight(skill)
+  const list=roster.map(({id,name:who})=>'| '+who+' | '+movesOf(id).filter(skill=>!skill.super).map(name).join(', ')+' | '+name(finisher(id))+' |')
+  const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8').split('\n')
+  assert.deepEqual(list.filter(row=>!readme.includes(row)),[],'these rows are missing in the README')
 }
 console.log('All '+roster.length+' models, idle stances and portraits verified. '+frames+' motion frames OK')

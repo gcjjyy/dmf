@@ -6,16 +6,21 @@
 // core that is gone after three ticks and thin splinters, so that the reaction
 // of whoever was struck can be read while the blow holds both of them still.
 import { physique } from './physique.js'
+import { own } from './kits.js'
 import { arc, clamp, fill, glow, noise, out, polygon, shard, tau } from './arena-paint.js'
 
-export const tones=[null,'#d7ff54','#ff9a36','#ff5a93','#ff3048','#cf94ff','#ffcd3d','#ff6d36',
+export const tones=[null,'#d7ff54','#ff9a36','#ff5a93','#ff3048','#cf94ff','#ffcd3d','#97da5a',
   '#36cfff','#85baff','#ffcd97','#23f6bc','#ff9d26']
 const orange='#ff731a', cream='#fff4cf', blue='#64caff', ice='#e6f8ff', ink='#1a1030'
 const {sin,cos,PI}=Math
 
 // Which way a blow drives the sparks, in radians above straight through.
-const aims={upper:1.1,high:.16,sweep:.12,airpunch:-.6,airkick:-.55,toss:.5}
-const special={6:1.4,7:-.7,9:.14,11:.5,12:-.9}
+const aims={upper:1.1,high:.16,sweep:.12,airjab:-.4,airtoe:-.4,airpunch:-.6,airkick:-.55,airhammer:-.8,airheel:-.4,toss:.5}
+// A move of somebody's own drives them the way the body flies.
+function aimOf(e,id){
+  const hit=own(id,e.skill)?.hits.findLast(h=>h.fell)
+  return !hit?.fell?0:hit.level==='over'?-.8:Math.atan2(hit.fell[0],hit.fell[1])*.7
+}
 // Light, medium, heavy and the last blow of a round.
 const sizes=[.6,.85,1.15,1.5], lives=[11,14,17,29]
 
@@ -65,12 +70,12 @@ function punish(c,t,power){
   c.restore()
 }
 
-function hit(c,e,t,behind){
+function hit(c,e,t,behind,_,id){
   const last=e.type==='ko',grade=last?3:e.power,size=sizes[grade],life=lives[grade]
   if(t>=life)return
   const u=t/life,seed=e.tick%97*5+e.attacker*31
-  const aim=e.move==='special'?special[e.skill]||0:aims[e.move]||0
-  const tone=tones[e.skill]||orange
+  const aim=e.skill?aimOf(e,id):aims[e.move]||0
+  const tone=e.skill?tones[id]:orange
   if(behind){
     glow(c,0,0,.62*size*(1-.5*u),tone+(t<4?'99':'55'))
     c.globalAlpha=1-u*u
@@ -158,6 +163,8 @@ function parry(c,e,t,behind,tone){
   fill(c,cream,()=>sparks(c,seed,8,PI-.55,.75,u,.75,.30,.017))
   if(t<3)fill(c,'#ffffff',()=>{for(let i=0;i<4;i++)shard(c,0,0,.78+i*PI/2,.30-.08*t,.035)})
 }
+// The same with a shot, where the one who turns it aside counts as the attacker.
+function reflect(c,e,t,behind,_,id){c.scale(-1,1);parry(c,e,t,behind,tones[id])}
 
 // Plates of the armour light up where the blow was swallowed.
 const plates=[[0,0],[.13,.20],[.13,-.20],[.26,0]]
@@ -206,7 +213,45 @@ function tech(c,e,t,behind){
   fill(c,'#dfe9ff',()=>{for(const a of [0,PI])sparks(c,e.tick%50+a,5,a,.55,u,.66,.24,.014)})
 }
 
-const looks={hit,ko:hit,block,just,parry,armor,grab,tech}
+// Two shots have met in the air.
+function clash(c,e,t,behind,_,id){
+  const life=18,u=t/life,seed=e.tick%97*3
+  if(u>=1)return
+  c.globalAlpha=1-u*u
+  if(behind){glow(c,0,0,.9,'#ffffffaa');return}
+  const r=.16+.52*out(u)
+  arc(c,'#ffffff',0,0,r,r,.05*(1-u));arc(c,tones[id],0,0,r*.8,r*.8,.03*(1-u))
+  fill(c,cream,()=>{for(const a of [0,PI])sparks(c,seed+a,7,a,1.1,u,.9,.32,.022)})
+}
+// What is left of a shot that has run its course, unless it has a picture of its own.
+export function vanish(c,color,t,seed){
+  const u=t/14
+  if(u>=1)return
+  c.globalAlpha=.8*(1-u)
+  fill(c,color,()=>sparks(c,seed,7,0,PI,u,.34,.16,.014,-.05))
+}
+// Out of one place and into another.
+function warp(c,e,t,behind,_,id){
+  const life=20,u=t/life
+  if(u>=1)return
+  c.globalAlpha=(1-u)*(behind?.8:.9)
+  if(behind){glow(c,0,0,.8,ink+'cc',1.2);return}
+  fill(c,tones[id],()=>{for(let i=0;i<9;i++){const x=(i/8-.5)*.8;shard(c,x,-.8+noise(i)*.5,PI/2,(1.1+.6*noise(i*3))*(1-u),.022*(1-u))}})
+}
+// Strength comes back.
+function heal(c,e,t,behind){
+  const life=30,u=t/life
+  if(u>=1)return
+  c.globalAlpha=1-u
+  if(behind){glow(c,0,0,.8,'#8dff9a77',1.1);return}
+  c.fillStyle='#b9ffc0'
+  for(let i=0;i<7;i++){
+    const x=(noise(i*3)-.5)*.8,y=-.6+noise(i)*.7+u*.8,k=.03+.02*noise(i*5)
+    c.fillRect(x-k*.33,y-k,k*.66,k*2);c.fillRect(x-k,y-k*.33,k*2,k*.66)
+  }
+}
+const looks={hit,ko:hit,block,just,parry,armor,grab,tech,clash,reflect,swallow:grab,warp,heal}
+const met=new Set(['hit','ko','block','just','parry','armor'])
 // The rules clamp a contact to the body, sometimes to the far side of it. The
 // picture belongs on the near side, where the limb was stopped. That is behind
 // an attacker who has jumped across. The victim slides on, so remember the place
@@ -214,10 +259,12 @@ const looks={hit,ko:hit,block,just,parry,armor,grab,tech}
 const places=new Map()
 export function place(e,state){
   const key=[e.tick,e.type,e.attacker,e.x,e.y].join()
-  if(places.has(key))return places.get(key)
+  const known=places.get(key)
+  // Whatever is still on the screen counts as new, the oldest goes first.
+  if(known){places.delete(key);places.set(key,known);return known}
   const a=state.fighters[e.attacker],d=state.fighters[1-e.attacker]
   const dir=Math.sign(d.x-a.x)||a.face,spot={x:e.x,y:e.y,dir}
-  if(e.move!=='toss'&&!['grab','tech'].includes(e.type)&&state.stop){
+  if(e.move!=='toss'&&met.has(e.type)&&state.stop){
     const near=d.x-dir*.17*physique(d.id).depth
     if((e.x-near)*dir>0)spot.x=near
   }
@@ -229,11 +276,11 @@ export function place(e,state){
 export function impacts(c,state,behind){
   for(const e of state.fx||[]){
     const look=looks[e.type],t=state.tick-e.tick
-    if(!look||t<0)continue
-    const {x,y,dir}=place(e,state),victim=state.fighters[1-e.attacker]
+    if(!look||t<0||e.quiet)continue
+    const {x,y,dir}=place(e,state),victim=state.fighters[1-e.attacker],{id}=state.fighters[e.attacker]
     c.save()
     c.translate(x,y);c.scale(dir,1)
-    look(c,e,t,behind,tones[victim.id])
+    look(c,e,t,behind,tones[victim.id],id)
     c.restore()
   }
 }

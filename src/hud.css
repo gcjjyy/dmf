@@ -13,8 +13,8 @@
 #hud:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(#17122ad1,#17122a00);transition:opacity .22s}
 .fighter{--side:var(--one);--fill:#ff3a2c,#ff8a45;--dir:1;position:relative;display:flex;gap:.9em;min-width:0}
 #fighter1{--side:var(--two);--fill:#6ff0ff,#2f9bff;--dir:-1;flex-direction:row-reverse}
-#fighter1 :is(.names,.wins,.charge){flex-direction:row-reverse}
-.fighter section{flex:1;min-width:0}
+#fighter1 :is(.names,.wins,.super){flex-direction:row-reverse}
+.fighter section{flex:1;min-width:0;container-type:inline-size}
 .head{flex:none;width:5em;height:5em;overflow:hidden;border:.18em solid var(--cream);border-radius:.32em;box-shadow:.2em .2em var(--night);transform:scaleX(var(--dir)) skewX(-8deg)}
 .head img{display:block;width:100%;height:100%;object-fit:cover;transform:skewX(8deg) scale(1.14)}
 
@@ -39,20 +39,25 @@
 .danger .hp b:after{content:'';position:absolute;inset:0;background:#fff;animation:peril .84s ease-in infinite}
 @keyframes peril{0%{opacity:.75}55%,to{opacity:0}}
 
-.charge{display:flex;align-items:center;gap:.32em;height:1.3em;margin-top:.5em;white-space:nowrap;transition:opacity .3s}
+.super{display:flex;align-items:center;gap:.7em;height:1.3em;margin-top:.5em;white-space:nowrap;transition:opacity .3s}
 /* Nobody can use it any more, and a tall winner's head comes up here. */
-#hud.rest .charge{opacity:0}
-.charge i{position:relative;flex:0 1 2.2em;height:.68em;overflow:hidden;background:#17122ae6;box-shadow:0 0 0 1px #fff3cf66;transform:skewX(-22deg)}
-.charge i:before{content:'';position:absolute;inset:0;background:#b7a4f5;transform:scaleX(var(--full,1));transform-origin:0 0}
-#fighter1 .charge i:before{transform-origin:100% 0}
-.charge.ready i:before{background:var(--sun)}
-.charge.ready i{box-shadow:0 0 0 1px #fff3cf,0 0 .8em #ffd44d99}
-.charge :is(b,span){flex:none}
-.charge b{font:italic 900 max(12px,1.2em)/1 var(--face);letter-spacing:0;color:#fff;margin-inline:.28em;text-shadow:0 0 .3em var(--night)}
-.charge span{font-size:max(11px,.92em);font-weight:760;line-height:1;margin-inline:.35em;color:#e2dbf5;text-shadow:0 0 .3em var(--night),0 .1em .2em var(--night)}
-.charge span{transform-origin:0 60%}
-#fighter1 .charge span{transform-origin:100% 60%}
-.charge.ready span{color:#ffe48a}
+#hud.rest .super{opacity:0}
+.super i{position:relative;flex:0 1 15em;height:.72em;overflow:hidden;background:#17122ae6;box-shadow:0 0 0 1px #fff3cf66;transform:skewX(-22deg)}
+.super i:before{content:'';position:absolute;inset:0;background:linear-gradient(#ffffff59 30%,#fff0 30%),linear-gradient(90deg,#7f5cf0,#c9a4ff);transform:translateX(calc((var(--full,0) - 1)*var(--dir)*100%))}
+#fighter1 .super i:before{background:linear-gradient(#ffffff59 30%,#fff0 30%),linear-gradient(270deg,#7f5cf0,#c9a4ff)}
+.super p{display:flex;align-items:baseline;gap:.5em;visibility:hidden;line-height:1;color:#ffe48a;text-shadow:0 0 .3em var(--night),0 .1em .2em var(--night)}
+#fighter1 .super p{flex-direction:row-reverse}
+.super b{font-size:max(11px,1.02em);font-weight:900;color:var(--night);background:var(--sun);padding:.14em .6em .2em;text-shadow:none;transform:skewX(-11deg)}
+.super span{font-size:max(11px,.96em);font-weight:800}
+.super kbd{font:700 max(11px,.92em)/1 'Noto Sans KR Variable',sans-serif;letter-spacing:.02em;color:#fff}
+.super.ready p{visibility:visible}
+.super.ready i{box-shadow:0 0 0 1px #fff3cf,0 0 .9em #ffd44dcc}
+.super.ready i:before{background:linear-gradient(100deg,#fff0 38%,#ffffffd9 50%,#fff0 62%) 0 0/300% 100%,linear-gradient(#ffffff59 30%,#fff0 30%),var(--sun)!important;animation:brim 1.1s linear infinite}
+@keyframes brim{from{background-position:100% 0,0 0,0 0}to{background-position:0 0,0 0,0 0}}
+/* How full it is matters all the time, how the move is done only at the end: where the
+   words would squeeze the gauge the motion goes first, then the name. */
+@container (max-width:23em){.super kbd{display:none}}
+@container (max-width:15.5em){.super span{display:none}}
 
 .timer{display:grid;justify-items:center;min-width:5em;line-height:1}
 .timer b{font:italic 900 4.8em/.84 var(--face);letter-spacing:-.03em;min-width:1.08em;text-align:center;color:var(--cream);text-shadow:.045em .05em #f85329,.085em .1em var(--night)}
@@ -136,14 +141,17 @@
   .head{display:none}
   .names b{font-size:clamp(13px,3.9vw,17px)}
   .hp{height:1.5em}
-  .charge{gap:.26em;margin-top:.45em}
-  .charge i{flex-basis:clamp(9px,3.4vw,16px)}
+  .super{gap:.5em;margin-top:.45em}
+  .super i{flex:1 1 30%}
+  .super :is(span,kbd){display:none}
   .timer{min-width:4.4em}
   .timer b{font-size:clamp(36px,10.8vw,48px)}
   .hud-feed{gap:.4em}
   .hud-word{font-size:12px;padding:.36em .5em .46em .45em}
   #fighter1 .hud-word{padding:.36em .45em .46em .5em}
   .hud-combo b{font-size:4em}
+  /* Two names do not fit into one line. */
+  #skillCue .side1{bottom:2.1em}
 }
 /* Little height, and in the corners below lie the thumbs. */
 @media(orientation:landscape) and (max-height:480px){
@@ -171,6 +179,6 @@
   .call-verdict p{font-size:min(9.4cqw,3.6em)}
 }
 @media(prefers-reduced-motion:reduce){
-  .danger .hp b:after,.call-shout,[data-call=ko] .call-shout b,.call-verdict :is(p,strong){animation:none}
-  .hp i,.charge,.hud-feed p,#skillCue p,.head,.fighter section,.timer,#hud:before{transition:none}
+  .danger .hp b:after,.super.ready i:before,.call-shout,[data-call=ko] .call-shout b,.call-verdict :is(p,strong){animation:none}
+  .hp i,.super,.hud-feed p,#skillCue p,.head,.fighter section,.timer,#hud:before{transition:none}
 }

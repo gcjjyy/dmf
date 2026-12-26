@@ -5,37 +5,17 @@
 // arrives and holds the frame before a K.O.
 //   node tests/commentary.mjs [matches] [--verbose]
 import assert from 'node:assert/strict'
-import {bits,createMatch,stepMatch} from '../src/combat.js'
-import {skills,strikes} from '../src/arsenal.js'
+import {bits,createMatch,neutral,stepMatch} from '../src/combat.js'
+import {gauge,strikes} from '../src/arsenal.js'
+import {heading,maskOfWay} from '../src/commands.js'
 import {commentary,words} from '../src/commentary.js'
+import {player} from '../src/hands.js'
+import {movesOf,own} from '../src/kits.js'
+import {hands,random} from './random.mjs'
 
 const copy=s=>JSON.parse(JSON.stringify(s)),order=Object.keys(words)
-function random(seed){
-  let x=seed
-  return ()=>{
-    x=x+0x6D2B79F5|0
-    let t=Math.imul(x^x>>>15,1|x)
-    t=t+Math.imul(t^t>>>7,61|t)^t
-    return ((t^t>>>14)>>>0)/4294967296
-  }
-}
-// Players who press what beginners press, in bursts, with a taste for guarding.
-function player(rand){
-  const keys=[bits.jab,bits.cross,bits.hook,bits.front,bits.high,bits.special,bits.guard|bits.jab]
-  let mask=0,left=0
-  return (f,foe)=>{
-    if(left-->0)return mask
-    left=2+Math.floor(rand()*9)
-    const roll=rand(),toward=foe.x>f.x?bits.right:bits.left
-    if(Math.abs(foe.x-f.x)>1.1&&roll<.62)return mask=toward
-    if(roll<.22){left+=8;return mask=bits.guard|(rand()<.4?bits.down:0)}
-    if(roll<.30)return mask=rand()<.5?bits.up|toward:toward^3
-    if(roll<.42)return mask=0
-    return mask=keys[Math.floor(rand()*keys.length)]|(rand()<.3?bits.down:0)
-  }
-}
 function play(seed,a,b){
-  const rand=random(seed),players=[player(rand),player(rand)],s=createMatch(a,b),line=[copy(s)],masks=[[0,0]]
+  const rand=random(seed),players=[hands(rand),hands(rand)],s=createMatch(a,b),line=[copy(s)],masks=[[0,0]]
   while(s.phase!=='over'&&line.length<16000){
     const input=s.fighters.map((f,i)=>players[i](f,s.fighters[1-i]))
     stepMatch(s,input)
@@ -97,7 +77,7 @@ function watch(states,seat,waits){
       const side=desk.seat(s,i,confirmed)
       put('note'+i,side.note?.serial,{word:side.note?.kind})
       put('chain'+i,side.chain?.serial,{word:side.chain&&side.chain.hits+'/'+side.chain.damage})
-      put('cue'+i,side.cue?.serial,{word:'cue'})
+      put('cue'+i,side.cue?.serial,{word:side.cue?.name})
       if(side.ready&&side.ready!==shown['ready'+i]){list.push({key:'ready'+i,tick,word:'ready'});shown['ready'+i]=side.ready}
       track('hp'+i,side.hp);track('wait'+i,side.wait)
     }
@@ -108,6 +88,9 @@ function watch(states,seat,waits){
   return {list:list.filter(e=>!e.taken),taken:list.filter(e=>e.taken),flips,calls}
 }
 
+// Holding away from the opponent is the guard, whether anything comes or not. Whoever
+// is hit out of a move of his own was not guarding.
+const shields=f=>f.move==='guard'||neutral.has(f.move)&&!f.lift&&heading(f.hold)===-f.face&&!(f.hold&bits.up)
 // What ought to be said, worked out from the full record of the match.
 function reasons(line,seat){
   const due=[]
@@ -118,14 +101,17 @@ function reasons(line,seat){
     for(const e of news){
       const a=e.attacker,d=1-a,add=(i,word)=>due.push({i,word,tick:s.tick})
       if(['just','parry','armor'].includes(e.type))add(d,e.type)
+      if(e.type==='reflect')add(a,'reflect')
+      if(e.type==='grab'&&e.skill&&d===seat&&shields(was.fighters[d]))add(d,'throws')
       if(e.type==='tech')for(const i of [0,1])if(was.fighters.every(f=>f.move!=='held')||was.fighters[i].move==='held')add(i,'tech')
       if(!blows.includes(e))continue
       if(e.counter)add(a,'counter')
       else if(e.punish)add(a,'punish')
-      if(!opened&&blows.length===1)add(a,'first')
+      // A shot and a fist may arrive together.
+      if(!opened&&e===blows[0]&&blows.every(blow=>blow.attacker===a))add(a,'first')
       // Only the player's own guard is worth a hint, and only if it was up.
-      const skill=skills[e.skill],level=skill?.throws?'throws':skill?skill.level:strikes[e.move]?.level
-      if(d===seat&&was.fighters[d].move==='guard'&&e.combo===1&&words[level])add(d,level)
+      const skill=e.skill&&own(s.fighters[a].id,e.skill),level=skill?skill.hits.find(hit=>!hit.held)?.level:strikes[e.move]?.level
+      if(d===seat&&shields(was.fighters[d])&&e.combo===1&&words[level])add(d,level)
     }
     opened||=blows.length>0
   })
@@ -158,17 +144,73 @@ function scene(a,b,{gap=.8,hp=100,ticks=700,time},input){
   for(let n=0;n<ticks&&s.phase!=='over';n++){stepMatch(s,input.map(press=>press(n,s)));line.push([copy(s)])}
   return seat=>{const {list,calls}=watch(line,seat);return {calls,said:list.filter(e=>e.key.startsWith('note')).map(e=>e.key.slice(-1)+e.word)}}
 }
-const still=()=>0,hold=mask=>()=>mask,tap=mask=>n=>n===4?mask:0
+const still=()=>0,back=dir=>(n,s)=>maskOfWay(dir,s.fighters[1].face),tap=mask=>n=>n===4?mask:0
+// One side does what the guide would do for these steps.
+const does=(seat,...steps)=>{let side;return (n,s)=>(side||=player(s,seat,{steps,at:3})).next()}
 {
-  const thrown=scene(11,10,{ticks:60},[tap(bits.special),hold(bits.guard)])
-  assert.deepEqual([thrown(1).said,thrown(0).said],[['0first','1throws'],['0first']],'only the one whose guard failed is told why')
-  const swept=scene(4,10,{ticks:60},[n=>bits.down|(n===4?bits.high:0),hold(bits.guard)])
-  assert.deepEqual(swept(1).said,['0first','1low'])
+  const thrown=scene(1,10,{ticks:60},[does(0,'throw'),back(4)])
+  assert.deepEqual([thrown(1).said,thrown(0).said],[['0first'],['0first']],'a common throw needs no explanation')
+  const swept=scene(4,10,{ticks:60},[does(0,'sweep'),back(4)])
+  assert.deepEqual([swept(1).said,swept(0).said],[['0first','1low'],['0first']],'only the one whose guard failed is told why')
+  const over=scene(4,10,{ticks:90,gap:1.6},[does(0,'airkick'),back(1)])
+  assert.deepEqual(over(1).said,['0first','1over'])
   const both=scene(10,10,{hp:3},[tap(bits.cross),tap(bits.cross)])(0)
   assert.deepEqual([both.said,both.calls.slice(0,3)],[['0counter','1counter'],['ko','double','draw']],'a trade has no first attack')
   assert.deepEqual(scene(8,9,{gap:3,time:20,ticks:180},[still,still])(0).calls,['time','draw','FINAL ROUND'],'a drawn round counts for both')
   const lead=scene(4,10,{gap:3,time:60,ticks:180},[(n,s)=>(s.fighters[1].hp=70,0),still])(0)
   assert.deepEqual(lead.calls,['time','win0'])
+  // Hands that are a move of somebody's own take hold of a guard, and that is said.
+  for(let id=1;id<=12;id++)for(const {id:move,name} of movesOf(id).filter(skill=>skill.grab&&!skill.grab.air&&skill.kind==='special'))
+    assert.deepEqual(scene(id,id===1?8:1,{ticks:120},[does(0,move),back(1)])(1).said.sort(),['0first','1throws'],name)
+  // The name of a special move stands beside the health, that of a super move on the
+  // stage. A gauge that has just filled is told once.
+  for(let id=1;id<=12;id++){
+    const s=createMatch(id,id===1?8:1),desk=commentary(),cues=new Set(),full=new Set(),skill=movesOf(id).find(m=>m.kind==='special'&&!m.air),last=movesOf(id).find(m=>m.super)
+    while(s.phase==='intro')desk.read(stepMatch(s,[0,0]))
+    const plays=[skill,last].map(m=>player(s,0,{steps:[m.id],at:10,after:0}))
+    for(const side of plays){
+      if(side===plays[1])s.fighters[0].gauge=gauge.full
+      while(!side.done&&s.phase==='fight'){desk.read(stepMatch(s,[side.next(),0]));const {cue,ready}=desk.seat(s,0);if(cue)cues.add(cue.name);if(ready)full.add(ready)}
+    }
+    assert.deepEqual([[...cues],full.size],[[skill.name],1],'fighter '+id)
+  }
+  // Whatever takes a motion is called by its name, also where it counts as little as a
+  // common blow.
+  for(let id=1;id<=12;id++)for(const move of movesOf(id).filter(m=>m.command?.length>1&&!m.air&&!m.super)){
+    const s=createMatch(id,id===1?8:1,{drill:true}),desk=commentary(),cues=new Set()
+    while(s.phase==='intro')desk.read(stepMatch(s,[0,0]))
+    const side=player(s,0,{steps:[move.id],at:10,after:0})
+    for(let n=0;n<240&&!side.done;n++){desk.read(stepMatch(s,[side.next(),0]));const {cue}=desk.seat(s,0);if(cue)cues.add(cue.name)}
+    assert.ok(cues.has(move.name),move.name+' is not called')
+  }
+}
+
+// Online the hand of the other one is a guess for a few ticks, and so is his move. The
+// first name stands until the server has seen what he really does, or until something
+// else has begun that has a name of its own.
+{
+  const s=createMatch(1,12),idle=['idle',3,0],guess=['homerun',4,100],first='방망이 홈런'
+  const at=(tick,[move,serial,began])=>{
+    const c=copy(s),skill=own(12,move)?move:''
+    Object.assign(c,{tick,phase:'fight'})
+    Object.assign(c.fighters[1],{move:skill?'special':move,skill,frame:tick-began,serial})
+    return c
+  }
+  for(const [really,rows,ends] of [
+    ['split',[[104,['split',4,100],97,idle],[105,guess,100,idle],[106,['split',4,100],100,idle],[109,['split',4,100],103,['split',4,100]]],'바위 쪼개기'],
+    ['homerun',[[104,['split',4,100],97,idle],[105,guess,100,idle],[109,guess,103,guess]],first],
+    ['a blow',[[106,['cross',4,100],100,idle],[109,['cross',4,100],103,['cross',4,100]]],undefined],
+    ['a blow and then split',[[107,['split',5,104],100,idle],[111,['split',5,104],106,['split',5,104]]],'바위 쪼개기']
+  ]){
+    const desk=commentary(),names=[]
+    for(const [tick,shown,known,real] of [[99,idle,95,idle],[103,guess,97,idle],...rows]){
+      const picture=at(tick,shown),news=at(known,real)
+      desk.read(picture,0,news)
+      names.push(desk.seat(picture,1,news).cue?.name)
+    }
+    const stands=really==='split'||really==='homerun'?rows.length:really==='a blow'?2:1
+    assert.deepEqual(names,[undefined,...Array(stands).fill(first),...Array(rows.length+1-stands).fill(ends)],'it really was '+really)
+  }
 }
 
 const same=(x,y)=>x.key===y.key&&x.word===y.word&&Math.abs(x.tick-y.tick)<=30

@@ -57,13 +57,14 @@
           <div id="overlay" hidden>
             <section role="dialog" aria-modal="true" aria-labelledby="message">
               <em id="tagline"></em><h1 id="message"></h1><p id="detail"></p>
+              <div id="ownMoves" class="lettered" hidden></div>
               <div class="choices"><button id="back">캐릭터 선택</button><button class="accent" id="confirm">다시 대전</button></div>
             </section>
           </div>
         </div>
         <div id="movesInfo">
-          <section><b><i data-icon="Zap"></i><span id="skill"></span></b><p id="skillDesc"></p><button id="studyMore">자세히</button></section>
-          <section><b><i data-icon="Shield"></i><span id="guardName"></span></b><p id="guardDesc"></p></section>
+          <section id="moveList" aria-label="기술표"></section>
+          <button id="studyMore">자세히</button>
         </div>
         <div id="pad" aria-label="대전 조작" hidden>
           <div id="arrows"></div>

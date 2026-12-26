@@ -202,8 +202,11 @@ body.expanded main{height:100dvh;grid-template-areas:'stage' 'player';grid-templ
 header :is(.page-link,.shortcuts,#compare){white-space:nowrap;flex-shrink:0}
 #battle{background:#e83b12;margin-left:10px}
 #battle:hover{background:#c92d09}
-#motions .special{grid-column:1/-1;height:clamp(45px,6.6dvh,64px);padding-top:0;flex-direction:row;gap:10px}
-#motions .special svg{width:29px}
+#motions .special{grid-column:1/-1;height:36px;padding:0 11px 0 30px;flex-direction:row;justify-content:space-between;gap:8px}
+#motions .special :is(span,small){white-space:nowrap}
+#motions .special small{font-size:12px;font-weight:600;opacity:.75}
+/* Ten arrows beside a name that must stay whole. */
+#motions .long small{font-size:11px;word-spacing:-.14em}
 #motions .special:not([aria-pressed=true]){color:#c5350c;background:#fff6f1;border-color:#ffc2a8}
 @media(max-width:780px){
   #battle{margin-left:6px}

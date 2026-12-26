@@ -2,7 +2,7 @@ import { roster } from './roster'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { fighter } from './fighter'
-import { pose } from './motion'
+import { posed } from './showcase'
 import { physique } from './physique'
 
 function floor(scene){
@@ -122,7 +122,7 @@ function comparison(grid,lights){
     }
     const rows=actors.length/columns
     const ratio=aspect*rows/columns
-    const special=move.id==='special', labeled=special||move.id==='guard'
+    const special=!!move.command, labeled=special
     const compact=labeled&&viewportHeight/rows<154
     const kick=move.limb?.endsWith('Foot')
     const h=Math.max(move.id==='jump'?3.43:compact?3.4:special?3.14:labeled||kick?2.94:2.75,
@@ -138,7 +138,7 @@ function comparison(grid,lights){
       const center=(i%columns+.5-columns/2)*w-dx
       const ground=(rows/2-Math.floor(i/columns)-(compact?.725:labeled?.787:.831))*h
       group.position.set(center,ground,0).applyQuaternion(camera.quaternion)
-      const p=pose(move.id,frame,id)
+      const p=posed(move,frame,id)
       rig(p,null,{})
       shadow(p)
     }
@@ -187,7 +187,7 @@ export function stage(canvas,axis,preview=false,grid=null){
     if(!windows.has(key)){
       const samples=[]
       for(let f=move.active[0];f<=move.active[1];f++){
-        samples.push(rig(pose(move.id,f,character),move.limb,{character}))
+        samples.push(rig(posed(move,f,character),move.limb,{character}))
       }
       windows.set(key,samples)
     }
@@ -265,12 +265,12 @@ export function stage(canvas,axis,preview=false,grid=null){
       dirty=false
       return false
     }
-    const jump=move.id==='jump',high=move.id==='high',special=move.id==='special'
+    const jump=move.id==='jump',high=move.id==='high',special=!!move.command
     const character=view.character||0
     const q=physique(character)
     const recovery=view.target && move.active && frame>move.active[1]
     const samples=recovery?strikes(move,character):null
-    const p=pose(move.id,frame,character)
+    const p=posed(move,frame,character)
     const active=move.active&&frame>=move.active[0]&&frame<=move.active[1]
     const strike=rig(p,active?move.limb:null,view)
     const close=preview&&view.close
@@ -279,13 +279,13 @@ export function stage(canvas,axis,preview=false,grid=null){
     const height=.92*q.leg+.66*q.spine+.35*q.head
     const extra=Math.max(0,height-1.94)
     const rise=high?Math.max(extra,(q.leg-1)*1.9):extra
-    const margin=view.target?Math.max(1.13,(view.distance+1.15)/2.12):special?(character===4?1.3:1.08):
+    const margin=view.target?Math.max(1.13,(view.distance+1.15)/2.12):special?1.2:
       move.limb?1.12*Math.max(1,q.leg):character===6?.94:.8
     const regular=character?(preview?1:.95)/(1+rise*.42):1
-    const overhead=special&&[6,11,12].includes(character)
+    const overhead=special&&p.hip[1]>1.15*q.leg
     const zoom=close?1/q.head:jump?.83*regular:overhead?.87*regular:regular
     camera.zoom=Math.min(zoom,camera.aspect/(close?.85*q.head:margin))
-    const weight=view.target?Math.max(.39,view.distance*.42):special?(character===4?.47:.19):move.limb?.29*q.leg:.066
+    const weight=view.target?Math.max(.39,view.distance*.42):special?.26:move.limb?.29*q.leg:.066
     const focusY=character?(jump?1.15:overhead?1.104:.955)+rise*.4+Math.min(0,height-1.85)*.28:jump?1.15:.916
     const center=close?head.position.clone().add(new T.Vector3(.025,-.027,0)):
       new T.Vector3(weight,focusY,0)

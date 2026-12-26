@@ -1,21 +1,23 @@
 // Keyboard, gamepad and the pad on the screen, all reduced to the 11-bit mask of
-// combat.js.
-import {bits} from './combat.js'
+// commands.js.
+import {bits,directions} from './commands.js'
+import {feed} from './inputs.js'
 
 // Action, key code, label. The on-screen pad, the skill guide and the practice
-// screen all read this table, so the names on screen are the keys that work.
+// screen all read this table, so the names on screen are the keys that work. The
+// punches lie in one row, the kicks below them, each from light to heavy. The guard
+// has no key: it is the arrow that leads away from the opponent.
 export const commands=[
   ['left','ArrowLeft','왼쪽'],['up','ArrowUp','점프'],['down','ArrowDown','앉기'],['right','ArrowRight','오른쪽'],
   ['jab','KeyA','잽'],['cross','KeyS','스트레이트'],['hook','KeyD','훅'],['throw','KeyF','잡기'],
-  ['front','KeyZ','앞차기'],['high','KeyX','하이킥'],['guard','KeyC','가드'],['special','Space','전용기'],
+  ['shin','KeyZ','정강이차기'],['front','KeyX','앞차기'],['high','KeyC','하이킥'],
 ]
 const arrows={ArrowLeft:'←',ArrowUp:'↑',ArrowDown:'↓',ArrowRight:'→'}
-export const keyName=code=>arrows[code]||(code==='Space'?'SPACE':code.replace('Key',''))
-// A throw is guard and jab at once. One key sends both.
-export const maskOf=action=>action==='throw'?bits.guard|bits.jab:bits[action]
+export const keyName=code=>arrows[code]||code.replace('Key','')
+export const maskOf=action=>bits[action]
 
 // Standard gamepad layout, button number to action. Start opens the pause menu.
-const buttons=[[0,'front'],[1,'high'],[2,'jab'],[3,'cross'],[4,'throw'],[5,'hook'],[6,'guard'],[7,'special'],
+const buttons=[[0,'shin'],[1,'front'],[2,'jab'],[3,'cross'],[4,'throw'],[5,'hook'],[6,'throw'],[7,'high'],
   [12,'up'],[13,'down'],[14,'left'],[15,'right']]
 const start=9
 // A page shown inside another one may be forbidden to ask, and that throws.
@@ -24,40 +26,52 @@ export function gamepads(){
 }
 // The same gamepad in a menu. The bottom button accepts, the right one goes back.
 const menuKeys=[['left',bits.left],['right',bits.right],['up',bits.up],['down',bits.down],
-  ['confirm',bits.front],['cancel',bits.high]]
-const directions=bits.left|bits.right|bits.up|bits.down
+  ['confirm',bits.shin],['cancel',bits.front]]
 // A player still hitting buttons when a dialog opens has not answered it.
 const calm=400
+// Milliseconds after which a press is no longer worth acting on.
+const stale=250
 
 export function controls({blocked,changed,pause,menu}){
   const held=new Map(),keys=new Map(commands.map(([action,code])=>[code,maskOf(action)])),watchers=[]
-  let mask=0,taps=0
-  function set(token,value){
+  // What a match on this page has not seen yet, with the moment it happened.
+  const side={mask:0,queue:[]}
+  let mask=0,seen=0
+  function set(token,value,when=performance.now()){
     if(value)held.set(token,value)
     else held.delete(token)
     let next=0
     for(const v of held.values())next|=v
     if(next===mask)return
-    // Remember a press shorter than a frame until the simulation has seen it.
     const pressed=next&~mask
-    taps|=pressed
     mask=next
+    side.queue.push({tick:when,mask})
     for(const tell of watchers)tell(mask,pressed)
     changed?.(mask)
   }
   function release(){
     held.clear()
     set('',0)
-    taps=0
+    side.mask=seen=0
+    side.queue.length=0
+  }
+  // The mask for the next tick. A picture may take as long as several ticks: `left`
+  // is how many are still to come for this one, and what the hands did meanwhile is
+  // spread over them the way it happened.
+  function take(left=1){
+    const now=performance.now()
+    // Whatever nobody has asked for in time is over.
+    while(side.queue[1]?.tick<now-stale)side.mask=side.queue.shift().mask
+    return seen=feed(side,left>1?now-(left-1)*1000/60:Infinity,seen)
   }
   window.addEventListener('keydown',e=>{
     if(e.altKey||e.ctrlKey||e.metaKey||e.target.closest?.('input,textarea,select'))return
     if(e.code==='Escape'&&!e.repeat)return pause()
     if(blocked()||!keys.has(e.code))return
     e.preventDefault()
-    if(!e.repeat)set(e.code,keys.get(e.code))
+    if(!e.repeat)set(e.code,keys.get(e.code),e.timeStamp)
   })
-  window.addEventListener('keyup',e=>set(e.code,0))
+  window.addEventListener('keyup',e=>set(e.code,0,e.timeStamp))
   window.addEventListener('blur',release)
   window.addEventListener('pagehide',release)
 
@@ -87,13 +101,10 @@ export function controls({blocked,changed,pause,menu}){
     if(begins)shut&&menu?menu('confirm'):pause()
     set('gamepad',shut||blocked()?0:value&~muted)
   }
-  return {poll,release,
+  return {poll,release,take,
     // Press or let go from anywhere else. One token is one finger.
-    hold(token,value){set(token,blocked()?0:value)},
+    hold(token,value,when){set(token,blocked()?0:value,when)},
     // Hear about every change: what is held now and what was just pressed.
     watch(tell){watchers.push(tell)},
-    get mask(){return mask},
-    // The mask for the next tick, including presses already let go.
-    take(){const value=mask|taps;taps=0;return value},
-    peek(){return mask|taps}}
+    get mask(){return mask}}
 }

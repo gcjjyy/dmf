@@ -92,10 +92,11 @@ export function voice(desk,options={}){
     s.connect(f).connect(e.g)
     self.run(s,e.t,e.end,random()*1.9)
   }
-  // Struck metal, wood or glass: partials [ratio, share, life].
+  // Struck metal, wood or glass: partials [ratio, share, life]. What never comes below half
+  // the sampling rate cannot be played, the browser would only complain about it.
   function ring(hz,partials,options={},into){
-    const {level=.3,length=.4,to}=options
-    for(const [ratio,share=1,life=1] of partials)
+    const {level=.3,length=.4,to}=options,lowest=Math.min(hz,to||hz)*rate
+    for(const [ratio,share=1,life=1] of partials)if(lowest*ratio<ctx.sampleRate/2)
       tone(hz*ratio,{...options,to:to&&to*ratio,level:level*share,length:length*life},into)
   }
   // Two sines, one bending the other. Bells, electric pianos, sparks.

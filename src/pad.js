@@ -3,12 +3,14 @@
 // keyboard they shrink to a legend that shows the keys.
 import './pad.css'
 import {createElement,ArrowLeft,ArrowUp,ArrowDown,ArrowRight} from 'lucide'
-import {bits} from './combat.js'
+import {bits,directions} from './commands.js'
 import {commands,keyName,maskOf} from './controls.js'
-import {calm,make,memory,play,shake} from './hud.js'
+import {make,memory} from './hud.js'
 
 const arrows={ArrowLeft,ArrowUp,ArrowDown,ArrowRight}
 const {left,right,up,down}=bits,level=left|right,upright=up|down
+// Long names break where they are told to.
+const broken={cross:['스트','레이트'],shin:['정강이','차기']}
 // Clockwise from the right, the way angles run on a screen.
 const compass=[right,right|down,down,left|down,left,left|up,up,right|up]
 
@@ -28,7 +30,7 @@ function direction(x,y,size,now){
 let current=matchMedia('(pointer:coarse)').matches?'touch':'keys'
 export const hands=()=>current
 
-// Fills two halves with all twelve keys, for the pad and for the control card.
+// Fills two halves with all the keys, for the pad and for the control card.
 export function lay(tag,ways,deck){
   const keys=new Map()
   ways.classList.add('pad-ways')
@@ -38,11 +40,11 @@ export function lay(tag,ways,deck){
     const key=make(tag,'pad-key'),cap=make('kbd'),text=make('span')
     key.dataset.key=action
     cap.append(arrows[code]?createElement(arrows[code],{'aria-hidden':'true'}):keyName(code))
-    text.append(...action==='cross'?['스트',make('wbr'),'레이트']:[label])
-    // In the legend the two arrows share one word.
-    if(maskOf(action)&level)text.dataset.legend=action==='right'?'이동':''
+    text.append(...broken[action]?[broken[action][0],make('wbr'),broken[action][1]]:[label])
+    // In the legend the two arrows share one word, and where there is room it says
+    // what else they do.
+    if(maskOf(action)&level)Object.assign(text.dataset,action==='right'?{legend:'이동',more:' · 뒤로 가드'}:{legend:'',more:''})
     key.append(cap,text)
-    if(action==='special')key.prepend(make('i','pad-fill'))
     keys.set(action,key)
     ;(arrows[code]?ways:deck).append(key)
   }
@@ -60,8 +62,6 @@ export function keypad(root,input){
     key.tabIndex=-1
     key.setAttribute('aria-label',label)
   }
-  const special=keys.get('special'),fill=special.firstChild,wait=make('b','pad-wait')
-  special.append(wait)
 
   const using=next=>{
     if(current===next)return false
@@ -79,7 +79,7 @@ export function keypad(root,input){
 
   input.watch(mask=>{
     for(const [action,key] of keys)key.classList.toggle('held',(mask&maskOf(action))===maskOf(action))
-    const way=compass.indexOf(mask&(level|upright))
+    const way=compass.indexOf(mask&directions)
     wheel.classList.toggle('on',way>=0)
     if(way>=0)wheel.style.setProperty('--way',way*45+'deg')
   })
@@ -90,10 +90,14 @@ export function keypad(root,input){
     const move=e=>{
       const finger=fingers.get(e.pointerId)
       if(!finger)return
-      finger.mask=slide(e.clientX,e.clientY,finger)
-      input.hold(e.pointerId,finger.mask)
+      // Between two pictures a thumb may roll through several directions.
+      const way=e.getCoalescedEvents?.()||[]
+      for(const at of way.length?way:[e]){
+        finger.mask=slide(at.clientX,at.clientY,finger)
+        input.hold(e.pointerId,finger.mask,at.timeStamp)
+      }
     }
-    const lift=e=>{if(fingers.delete(e.pointerId))input.hold(e.pointerId,0)}
+    const lift=e=>{if(fingers.delete(e.pointerId))input.hold(e.pointerId,0,e.timeStamp)}
     area.addEventListener('pointerdown',e=>{
       e.preventDefault()
       if(e.button)return
@@ -130,32 +134,17 @@ export function keypad(root,input){
     return {middle:{x:r.left+r.width/2,y:r.top+r.height/2},size:r.width}
   },steer)
 
-  // Colour alone still tells ready from refused where motion is switched off.
-  const ring=(color,reach,duration)=>special.animate([{outline:'4px solid '+color,outlineOffset:0},{outline:'4px solid '+color+'00',outlineOffset:(calm.matches?0:reach)+'px'}],duration)
-  // `me` is what the HUD says about the player at this pad.
+  // `me` is what the HUD says about the player at this pad. While nobody can act it
+  // fades, a face and a name as large as the stage are below it then.
   function update(me){
-    if(!me)return
-    if(is('rest',me.rest))root.classList.toggle('rest',me.rest)
-    if(is('wait',me.wait)){
-      special.classList.toggle('empty',me.wait>0)
-      wait.textContent=me.wait||''
-    }
-    const charge=Math.floor(me.charge*60)/60
-    if(is('charge',charge))fill.style.setProperty('--charge',charge)
-    if(is('ready',me.ready)&&me.ready){
-      play(special,[{},{scale:1.13,filter:'brightness(1.7)',offset:.25},{}],480)
-      ring('#ffe9a8',14,520)
-    }
-    if(is('refused',me.refused)&&me.refused){
-      shake(special,.45,280)
-      ring('#ff2a5f',0,420)
-    }
+    const rest=!!me&&(me.rest||me.still)
+    if(me&&is('rest',rest))root.classList.toggle('rest',rest)
   }
   return {update}
 }
 
-// A pinch or a double tap in the heat of a fight must not zoom the page.
-// Browsers that follow touch-action never get here.
+// A pinch or a double tap in the heat of a fight must not zoom the page. What is there to
+// be scrolled or pulled by a finger still is.
 for(const type of ['touchmove','gesturestart'])document.addEventListener(type,e=>{
-  if(document.body.classList.contains('playing')&&e.cancelable&&!e.target.closest?.('#overlay'))e.preventDefault()
+  if(document.body.classList.contains('playing')&&e.cancelable&&!e.target.closest?.('#overlay,#drill,#mixer'))e.preventDefault()
 },{passive:false})

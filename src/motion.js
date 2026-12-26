@@ -1,9 +1,8 @@
+import {Euler,Quaternion,Vector3} from 'three'
 import {roundhouse} from './striking.js'
-import {buildSpecials,specialMove} from './techniques.js'
-export {specialMove} from './techniques.js'
 import {physique} from './physique.js'
 import {ready,styleAction,cycleFrames} from './styles-motion.js'
-import {maneuvers,buildManeuvers} from './maneuvers.js'
+import {maneuvers,buildManeuvers,crouch,hover} from './maneuvers.js'
 export {maneuvers} from './maneuvers.js'
 
 // 60 Hz clip data. Positions in metres, angles in radians, YZX rotation order.
@@ -46,25 +45,41 @@ function interpolate(a, b, c, d, key, t) {
     + (1 - u) * ((1 - u) * (v0 || 0) - u * (v1 || 0)));
 }
 
-const catalogue = new Map([...moves, specialMove, ...maneuvers].map(m => [m.id, m]));
+const catalogue = new Map([...moves, ...maneuvers].map(m => [m.id, m]));
 
-// Tracks leave from and return to the neutral pose, normally the open stance.
-function clip(id, tracks, stance = base) {
-  const end = catalogue.get(id).frames;
+// Tracks leave from and return to a neutral pose, normally the open stance.
+// Whoever gives a key for the first or the last frame decides that himself.
+const single = new Set(['hipYaw', 'spin', 'flip', 'tilt', 'size']);
+export function track(end, tracks, stance = base, rest = stance) {
   const channels = Object.entries(tracks).map(([key, values]) => {
-    const neutral = [stance[key]].flat();
-    return [key, [[1, ...neutral], ...values, [end, ...neutral]]];
+    // A stance need not know every channel. Three numbers are missing then, not one.
+    const none = key === 'size' ? 1 : single.has(key) ? 0 : [0, 0, 0];
+    const from = [stance[key] ?? none].flat(), to = [rest[key] ?? none].flat();
+    return [key, [...values[0][0] > 1 ? [[1, ...from]] : [], ...values, ...values.at(-1)[0] < end ? [[end, ...to]] : []]];
   });
+  const moving = Object.keys(stance).filter(key => !(key in tracks) && stance !== rest && Array.isArray(stance[key]));
   return t => {
     const p = { ...stance };
+    for (const key of moving) p[key] = stance[key].map((x, j) => x + ((rest[key] ?? stance[key])[j] - x) * smooth((t - 1) / (end - 1)));
     for (const [key, keys] of channels) {
+      const last = keys.length - 1;
+      if (t <= keys[0][0] || t >= keys[last][0]) {
+        const row = keys[t <= keys[0][0] ? 0 : last];
+        p[key] = single.has(key) ? row[1] : row.slice(1);
+        continue;
+      }
       const i = keys.findIndex((k, j) => j && t <= k[0]);
       const sample = n => interpolate(keys[i - 2], keys[i - 1], keys[i], keys[i + 1], n, t);
-      p[key] = key === 'hipYaw' ? sample(1) : [sample(1), sample(2), sample(3)];
+      p[key] = single.has(key) ? sample(1) : [sample(1), sample(2), sample(3)];
     }
     return p;
   };
 }
+const clip = (id, tracks, stance) => track(catalogue.get(id).frames, tracks, stance);
+// The poses a move of a fighter's own may begin and end with. Standing is the way
+// that fighter waits, not the open stance of the classic clips.
+export const bearing = (character, name = 'stand') => typeof name === 'object' ? { ...base, ...name } :
+  name === 'crouch' ? crouch : name === 'air' ? hover : { ...base, ...ready(character, 1) };
 
 function idle(t) {
   const cycle = (t - 1) * Math.PI * 2 / 96;
@@ -295,7 +310,6 @@ function jump(t) {
   return p;
 }
 
-const specials=buildSpecials(clip)
 const extras=buildManeuvers(clip)
 const clips = { idle, jab, cross, hook, front, high, guard, squat, jump };
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -359,14 +373,36 @@ function legs(p,q,id,f){
   }
 }
 
-export function pose(id, frame = 1, character = 0) {
-  // Signature and battle-only clips carry their own upper body from start to end.
-  const special=id==='special'?specials[character]:extras[id]
-  const move = special?catalogue.get(id):moves.find(m => m.id === id) || moves[0];
+// Turns the whole body: `spin` about the vertical, `flip` head over heels, falling
+// backwards when positive, `tilt` onto its side. The hips are the middle of it.
+const turn=new Quaternion(),own=new Quaternion(),angles=new Euler(),arrow=new Vector3()
+const places=['leftHand','rightHand','leftElbow','rightElbow','leftFoot','rightFoot','leftKnee','rightKnee']
+function whirl(p){
+  const {spin=0,flip=0,tilt=0}=p
+  if(!spin&&!flip&&!tilt)return
+  turn.setFromEuler(angles.set(tilt,spin,flip,'YZX'))
+  for(const key of places){
+    arrow.fromArray(p[key].map((x,j)=>x-p.hip[j])).applyQuaternion(turn)
+    p[key]=[p.hip[0]+arrow.x,p.hip[1]+arrow.y,p.hip[2]+arrow.z]
+  }
+  const turned=(x,y,z)=>{
+    own.setFromEuler(angles.set(x,y,z,'YZX')).premultiply(turn)
+    angles.setFromQuaternion(own,'YZX')
+    return [angles.x,angles.y,angles.z]
+  }
+  for(const key of ['body','head','leftToe','rightToe'])p[key]=turned(...p[key])
+  ;[p.hipTilt,p.hipYaw,p.hipPitch]=turned(p.hipTilt??0,p.hipYaw,p.hipPitch??0)
+}
+
+// A move of a fighter's own brings its clip along, see kits.js.
+export function pose(id, frame = 1, character = 0, clip = null) {
+  // Battle-only clips carry their own upper body from start to end.
+  const special=clip||extras[id]
+  const move = clip?{id}:special?catalogue.get(id):moves.find(m => m.id === id) || moves[0];
   const customized=character>=1&&character<=12&&Number.isInteger(character)
   const q=physique(character)
   const stance=customized&&move.id==='idle'
-  const f=Math.min(stance?cycleFrames:move.frames,Math.max(1,frame))
+  const f=clip?frame:Math.min(stance?cycleFrames:move.frames,Math.max(1,frame))
   const p=special?special(f):stance?{...base,...ready(character,f)}:clips[move.id](f,character)
   if(customized){
     if(!stance&&!special)styleAction(p,move,f,character)
@@ -398,5 +434,6 @@ export function pose(id, frame = 1, character = 0) {
       p[side + 'Foot'] = [foot[0], Math.max(y, foot[1]), foot[2]];
     }
   }
+  whirl(p);
   return p;
 }

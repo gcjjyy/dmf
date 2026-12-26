@@ -9,9 +9,11 @@ import { connect as dial } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { WebSocket as RawSocket } from 'ws'
 import { bits, createMatch, warm } from '../src/combat.js'
+import { everything } from '../src/commands.js'
 import { createDuelServer } from '../src/duel-server.js'
 import { createGameServer } from '../src/game-server.js'
 import { connect } from '../src/netplay.js'
+import { player } from './ring.mjs'
 
 // Fighters 1 and 2 get a match one blow from its end, everybody else a whole one.
 function begin(a,b){
@@ -35,6 +37,7 @@ function record({state},seat){
 const changes=log=>log.filter(([,mask],i)=>mask!==(log[i-1]?.[1]??0))
 const presses=(log,button)=>changes(log).filter(([,mask],i,all)=>mask&button&&!((all[i-1]?.[1]??0)&button)).length
 
+let weight=''
 function rules(){
   let now=1000
   const recorded=[]
@@ -53,8 +56,8 @@ function rules(){
   }
   // A socket without a network.
   function wire(player,page,server=duel){
-    const ws=Object.assign(new EventEmitter(),{readyState:1,bufferedAmount:0,got:[],pings:0,
-      send(text){assert.equal(ws.readyState,1);ws.last=JSON.parse(text);ws.got.push(ws.last)},
+    const ws=Object.assign(new EventEmitter(),{readyState:1,bufferedAmount:0,got:[],sizes:[],pings:0,
+      send(text){assert.equal(ws.readyState,1);ws.last=JSON.parse(text);ws.got.push(ws.last);ws.sizes.push(Buffer.byteLength(text))},
       ping(){ws.pings++;if(!ws.deaf)ws.emit('pong')},
       close(code){if(ws.readyState===1){ws.readyState=2;ws.code=code}},
       // The other end is gone, or has answered a close.
@@ -129,11 +132,11 @@ function rules(){
     assert.equal(p.ack,103)
     // Late changes come as soon as possible, those for later at most half a second.
     const tick=room.state.tick
-    a.update(104,[[1e12,bits.guard]])
+    a.update(104,[[1e12,bits.right]])
     pass(700)
-    assert.deepEqual(log.find(([t,mask])=>t>tick&&mask===bits.guard)[0],tick+30)
+    assert.deepEqual(log.find(([t,mask])=>t>tick&&mask===bits.right)[0],tick+30)
     // The queue has an end. What did not fit is not confirmed and comes again.
-    const many=Array.from({length:24},(_,i)=>[1e12,i%2?bits.guard:0])
+    const many=Array.from({length:24},(_,i)=>[1e12,i%2?bits.right:0])
     a.update(105,many);a.update(129,many);a.update(153,many)
     assert.deepEqual([p.queue.length,p.seq],[48,152])
     pass(2000)
@@ -143,10 +146,26 @@ function rules(){
     assert.deepEqual([p.ack,p.queue.length],[176,0])
   })
 
-  // Nonsense ends the line, and so does a flood.
+  // Whatever the eleven buttons can say together reaches the match as it was pressed.
   rule(()=>{
-    for(const wrong of [{op:'start'},{stamp:'now'},{seq:0},{seq:1.5},{inputs:'all'},{inputs:[[0,2048]]},{inputs:[[-1,1]]},
-      {inputs:[[.5,1]]},{inputs:[[0,1,2]]},{inputs:[7]},{inputs:Array(25).fill([0,1])}]){
+    const [room,a,,p]=fight(),{state}=room,log=record(room,0)
+    for(let first=0;first<=everything;first+=24){
+      a.update(first+1,Array.from({length:Math.min(24,everything+1-first)},(_,i)=>[state.tick+2+i,first+i]))
+      pass(700)
+      // The two of them are not to finish meanwhile.
+      state.remaining=3600
+      for(const f of state.fighters)f.hp=100
+    }
+    assert.deepEqual([a.code,p.ack,state.phase],[undefined,everything+1,'fight'])
+    const heard=new Set(log.map(([,mask])=>mask))
+    for(let mask=0;mask<=everything;mask++)assert.ok(heard.has(mask),'nobody heard of '+mask)
+  })
+
+  // Nonsense ends the line, and so does a flood. There are no more buttons than that.
+  rule(()=>{
+    for(const wrong of [{op:'start'},{stamp:'now'},{seq:0},{seq:1.5},{inputs:'all'},{inputs:[[-1,1]]},
+      {inputs:[[.5,1]]},{inputs:[[0,1,2]]},{inputs:[7]},{inputs:Array(25).fill([0,1])},
+      ...[everything+1,everything+1+bits.jab,2**32,-1,1.5,'32',null,[32],true].map(mask=>({inputs:[[0,mask]]}))]){
       const [,a,,p]=fight()
       a.update(1,[[0,1]],wrong)
       assert.deepEqual([a.code,p.seq],[1008,0],JSON.stringify(wrong))
@@ -174,11 +193,12 @@ function rules(){
     assert.equal(a.last.stamp,77)
     const before=room.state.tick
     now+=90;duel.update(now)
-    assert.equal(room.state.tick-before,5)
+    const caught=room.state.tick-before
+    assert.ok(caught===5||caught===6,'90 ms are five ticks and a half')
     now+=1000;duel.update(now)
-    assert.equal(room.state.tick-before,11)
+    assert.equal(room.state.tick-before,caught+6)
     pass(100)
-    assert.ok(room.state.tick-before<=18)
+    assert.ok(room.state.tick-before<=caught+13)
     // A page that cannot keep up is spared pictures until it can.
     a.bufferedAmount=1e6
     const shown=a.got.length
@@ -187,6 +207,34 @@ function rules(){
     a.bufferedAmount=0
     pass(100)
     assert.ok(a.got.length>shown)
+  })
+
+  // The whole match is in every message. Two who press all the time and throw whatever
+  // they have must not choke a thin line with it.
+  rule(()=>{
+    const sizes=[]
+    let seconds=0
+    for(const [a,b] of [[1,12],[2,11],[3,10],[4,9],[5,8],[6,7]]){
+      const [room,...both]=fight(a,b),{state}=room,wires=both.slice(0,2),hands=[player(a),player(b)],held=[0,0]
+      let seq=0,tick=state.tick
+      const start=now
+      while(room.status==='playing'&&!room.result&&now-start<40_000)pass(8,()=>{
+        if(tick===state.tick||room.result)return
+        tick=state.tick
+        for(const f of state.fighters)if(state.tick%400===0)f.gauge=1000
+        wires.forEach((ws,i)=>{
+          const mask=hands[i](state,i)
+          if(mask!==held[i])ws.update(++seq,[[0,held[i]=mask]])
+        })
+      })
+      assert.deepEqual(wires.map(ws=>ws.code),[undefined,undefined])
+      seconds+=(now-start)/1000
+      sizes.push(...wires[0].sizes.slice(2))
+    }
+    sizes.sort((a,b)=>a-b)
+    const mean=sizes.reduce((a,b)=>a+b)/sizes.length,most=sizes.at(-1),rate=sizes.length*mean/seconds
+    weight=`${Math.round(mean)} bytes a message on average, ${most} at most, ${Math.round(rate/1000)} kB a second`
+    assert.ok(mean<2500&&most<6000&&rate<100_000,weight)
   })
 
   // Nobody at the controls: the fighter stands still at once.
@@ -222,16 +270,16 @@ function rules(){
     const room=open(),q=room.players[1],b=wire(q,'page')
     wire(room.players[0])
     pass(2300)
-    b.update(1,[[0,bits.guard]],{stamp:100})
+    b.update(1,[[0,bits.right]],{stamp:100})
     pass(50)
     b.say({op:'bye',stamp:120})
     assert.deepEqual([q.mask,q.joined,q.patience],[0,false,6000])
-    b.update(2,[[0,bits.guard]],{stamp:110})
+    b.update(2,[[0,bits.right]],{stamp:110})
     pass(50)
     assert.deepEqual([q.mask,q.joined,q.patience],[0,false,6000])
-    b.update(2,[[0,bits.guard]],{stamp:130})
+    b.update(2,[[0,bits.right]],{stamp:130})
     pass(50)
-    assert.deepEqual([q.mask,q.joined,q.patience],[bits.guard,true,10_000])
+    assert.deepEqual([q.mask,q.joined,q.patience],[bits.right,true,10_000])
     // A new page counts its time from the start.
     b.say({op:'bye',stamp:140})
     wire(q,'reloaded').update(1,[[0,bits.down]],{stamp:3})
@@ -248,14 +296,14 @@ function rules(){
     pass(50)
     const c=wire(p,'second')
     assert.deepEqual([a.code,p.mask,p.seq],[1000,0,0])
-    c.update(20,[[0,bits.guard]])
+    c.update(20,[[0,bits.right]])
     pass(50)
     a.update(501,[[0,bits.up]])
     a.say({op:'leave'})
     a.drop()
     assert.equal(wire(p,'first').code,1008)
     pass(50)
-    assert.deepEqual([p.mask,p.ack,room.status,b.last.masks],[bits.guard,20,'playing',[bits.guard,0]])
+    assert.deepEqual([p.mask,p.ack,room.status,b.last.masks],[bits.right,20,'playing',[bits.right,0]])
   })
 
   // A browser that answers pings is there, however quiet its page. One that
@@ -514,7 +562,9 @@ function room({game},...fighters){
     return {user:game.store.addUser({name,key:name,password:'x'}),fighter}
   }))
 }
-const fighting=room=>until(()=>room.state?.phase==='fight','the first round')
+// The match may well have begun before a page has heard anything about it.
+const fighting=room=>until(()=>room.state?.phase==='fight'&&
+  [...pages.values()].every(page=>page.now||!room.players.some(({token})=>token===page.token)),'the first round')
 // The celebration after the last blow takes three seconds. Cut it short.
 async function decided(room){
   await until(()=>room.state.phase==='round','the last blow')
@@ -560,7 +610,7 @@ function play({token},options){
   // connect() names its page with Math.random. Choose the name for it, so that
   // the network above can tell who is speaking.
   const random=Math.random,draw=(pages.size+1)/997,id=draw.toString(36).slice(2)
-  const page={id,seen:[],errors:[],lines:[],sent:[],window:new EventTarget(),
+  const page={id,token,seen:[],errors:[],lines:[],sent:[],window:new EventTarget(),
     get now(){return page.seen.at(-1)},get tick(){return page.now.state.tick},
     count:op=>page.sent.filter(msg=>msg.op===op).length}
   pages.set(id,page)
@@ -719,15 +769,15 @@ const scenarios={
     Object.defineProperty(p,'seq',{get:()=>seq,set(value){seq=value;taken.push(value)}})
     const log=record(r,0)
     a.lossy=()=>['request',0,60,'answer',25,0,'request','answer',90,0,0][n++%11]
-    const first=a.net.input(bits.guard,a.tick+4)
+    const first=a.net.input(bits.right,a.tick+4)
     for(let tap=1;tap<40;tap++){
       await sleep(20)
-      number=a.net.input(tap%2?0:bits.guard,a.tick+4)
+      number=a.net.input(tap%2?0:bits.right,a.tick+4)
     }
     number=a.net.input(bits.down,a.tick+4)
     await until(()=>a.now.ack===number,'the last change')
     assert.deepEqual(taken,Array.from({length:41},(_,i)=>first+i))
-    assert.deepEqual([presses(log,bits.guard),p.mask],[20,bits.down])
+    assert.deepEqual([presses(log,bits.right),p.mask],[20,bits.down])
     await until(()=>a.sent.at(-1).inputs.length===0,'nothing left to confirm')
     // An answer that was overtaken on its way back shows nothing.
     let late,deliver
@@ -736,7 +786,7 @@ const scenarios={
       return msg=>{late=msg.state.tick;return new Promise(resolve=>{deliver=resolve})}
     }
     a.net.input(0,0)
-    a.net.input(bits.guard,0)
+    a.net.input(bits.right,0)
     await until(()=>a.tick>late,'a newer picture')
     const {length}=a.seen
     deliver()
@@ -751,28 +801,30 @@ const scenarios={
     const r=room(main,3,3),[a,b]=r.players.map(p=>play(p)),p=r.players[0]
     await fighting(r)
     await until(()=>a.now.transport==='ws','the socket')
-    a.net.input(bits.guard,0)
-    await until(()=>p.mask===bits.guard,'guard')
+    const number=a.net.input(bits.right,0)
+    await until(()=>p.mask===bits.right&&a.now.ack===number,'guard, and the page knows that it arrived')
+    // No page says more than its eleven buttons can.
+    for(const wrong of [everything+1,-1,.5,'32',null,undefined,NaN])assert.equal(a.net.input(wrong,0),number)
     // Cut in the middle, as by a reloaded proxy. The very next message says what
     // is held.
     let before=a.seen.length
     const cut=p.socket,polls=a.sent.length
     cut.terminate()
     await until(()=>a.seen.slice(before).some(m=>m.transport==='http'),'polling meanwhile')
-    assert.deepEqual(a.sent[polls].inputs,[[0,bits.guard]])
+    assert.deepEqual(a.sent[polls].inputs,[[0,bits.right]])
     await until(()=>a.now.transport==='ws'&&p.socket&&p.socket!==cut,'another socket')
-    await until(()=>p.mask===bits.guard,'guard again')
+    await until(()=>p.mask===bits.right,'guard again')
     // Open, but nothing gets through any more. Only the silence gives it away.
     before=a.seen.length
     a.lines.at(-1).dead=true
     await until(()=>a.seen.slice(before).some(m=>m.transport==='http'),'the dead line noticed')
     await until(()=>a.now.transport==='ws','a new line')
-    await until(()=>p.mask===bits.guard,'guard after all')
+    await until(()=>p.mask===bits.right,'guard after all')
     // A page that says goodbye and stays sees that the server let go.
     before=b.seen.length
     a.window.dispatchEvent(new Event('pagehide'))
     await until(()=>b.seen.slice(before).some(m=>m.masks[0]===0),'the server lets go')
-    await until(()=>p.mask===bits.guard,'guard once more')
+    await until(()=>p.mask===bits.right,'guard once more')
     assert.deepEqual([r.status,a.errors,b.errors],['playing',[],[]])
   },
   // A page that went over to polling keeps its buttons when the old line is
@@ -795,7 +847,7 @@ const scenarios={
     const r=room(main,3,3),[a,b]=r.players.map(p=>play(p)),p=r.players[0]
     await fighting(r)
     await until(()=>a.now.transport==='ws','the socket')
-    a.net.input(bits.guard,0)
+    a.net.input(bits.right,0)
     await until(()=>b.now.masks[0],'guard')
     vanish(a,true)
     await until(()=>p.patience===1200,'the goodbye')
@@ -811,8 +863,8 @@ const scenarios={
     const d=play(p)
     await until(()=>c.errors.length,'the first page is told')
     assert.match(c.errors[0],/다른 창/)
-    d.net.input(bits.guard,0)
-    await until(()=>p.mask===bits.guard&&c.count('leave'),'the second page plays')
+    d.net.input(bits.right,0)
+    await until(()=>p.mask===bits.right&&c.count('leave'),'the second page plays')
     assert.deepEqual([r.status,c.errors.length,d.errors,b.errors],['playing',1,[],[]])
     d.net.close()
     await until(()=>b.now.status==='left','the end')
@@ -913,6 +965,7 @@ try {
   await until(()=>a.errors.length,'the page gives up')
   assert.match(a.errors[0],/연결이 끊겼습니다/)
   performance.now=clock
+  console.log('A picture of the match weighs '+weight)
   console.log('Matches OK: exact rules and '+Object.keys(scenarios).length+' scenarios over WebSocket and HTTP in '+
     ((performance.now()-started)/1000).toFixed(1)+' s')
 } finally {

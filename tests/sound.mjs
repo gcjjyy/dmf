@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict'
 import {bits,createMatch,stepMatch} from '../src/combat.js'
-import {clips,strikes,skills,hop} from '../src/arsenal.js'
+import {clips,strikes,gauge,hop} from '../src/arsenal.js'
+import {maskOfWay} from '../src/commands.js'
 import {pacer,snapshot,tween} from '../src/pace.js'
 import {watcher} from '../src/sound-watch.js'
 import {cues} from '../src/sound-effects.js'
-import {motifs} from '../src/sound-motifs.js'
+import {kits,movesOf,own} from '../src/kits.js'
+import {shows} from '../src/kits/shows.js'
+import {player as doing} from '../src/hands.js'
 import {songs,fights,pairing} from '../src/sound-songs.js'
 import {arrange,pickup,strokes} from '../src/sound-arranger.js'
 import {isDrum} from '../src/sound-instruments.js'
 import {player as musicians} from '../src/music.js'
 import {commentary} from '../src/commentary.js'
+import {hands as fingers,random} from './random.mjs'
 
-const {left:L,right:R,up:U,down:D,guard:G}=bits
-const contacts=['hit','ko','block','just','parry','armor','grab','tech','land','thud']
+const contacts=['hit','ko','block','just','parry','armor','grab','tech','land','thud','super','clash','fade','warp','heal','reflect','swallow']
 const verdicts=['won','lost','draw','victory','defeat']
 function copy(v){
   if(!v||typeof v!=='object')return v
@@ -20,41 +23,23 @@ function copy(v){
   for(const k in v)out[k]=copy(v[k])
   return out
 }
-function random(seed){
-  return ()=>(seed=seed*48271%2147483647)/2147483647
-}
-// Somebody who presses everything: strings, jumps, dashes, throws, guards.
-function player(seat,seed){
-  const roll=random(seed),plan=[]
-  const pick=list=>list[Math.floor(roll()*list.length)]
-  return s=>{
-    const me=s.fighters[seat],foe=s.fighters[1-seat]
-    // Now and then the guard goes up at the very last moment.
-    if(strikes[foe.move]&&clips[foe.move].active[0]-foe.frame===3&&me.rested>=16&&roll()<.5)plan.splice(0,99,...Array(9).fill(G),0)
-    if(!plan.length){
-      const to=foe.x>me.x?R:L,away=to^3
-      const n=roll()
-      if(Math.abs(me.x-foe.x)>1.1&&n<.55)plan.push(...Array(10).fill(to))
-      else if(n<.12)plan.push(to,0,to,0,0,0,0,0,0,pick([bits.jab,bits.cross,bits.high]),0)
-      else if(n<.17)plan.push(away,0,away,0,0)
-      else if(n<.27)plan.push(U|pick([0,to]),...Array(20).fill(0),pick([0,bits.front,bits.jab]),0)
-      else if(n<.36)plan.push(G|bits.jab,0,0)
-      else if(n<.46)plan.push(...Array(24).fill(pick([G,G|D])))
-      else if(n<.62)plan.push(bits.special,...Array(Math.floor(roll()*20)).fill(bits.special),0,0)
-      else if(n<.7)plan.push(...Array(8).fill(D),D|pick([bits.high,bits.hook,bits.front]),0,0)
-      else plan.push(pick([bits.jab,bits.cross,bits.hook,bits.front,bits.high]),0,0,0,bits.jab,0,0,0,bits.high,0)
-    }
-    return plan.shift()
-  }
-}
+// Somebody who presses everything, seen from the whole match.
+const player=(seat,seed)=>{const hand=fingers(random(seed));return s=>hand(s.fighters[seat],s.fighters[1-seat])}
+// A shot and a fist of the same fighter may arrive on one tick. That is one sound,
+// and so are two bodies that meet the floor.
+const striking=new Set(['hit','ko','block','just','parry','armor','grab'])
+const kin=e=>striking.has(e.type)?'blow'+e.attacker:e.type==='land'?'floor'+e.attacker:e.type==='thud'?'floor'+(1-e.attacker):e.type
+const once=list=>[...new Map(list.filter(e=>contacts.includes(e.type)&&!e.quiet).map(e=>[kin(e)+'@'+e.tick,e])).values()]
 // Listens to drawn states and writes down what would sound and when.
 function ears(){
   const log=[],scenes=[],moods=[]
   let tick=0
   const w=watcher({
     play:(name,options={})=>{
-      assert.ok(name==='signature'?motifs[options.skill]?.[options.step]:cues[name],'no recipe for '+name)
-      const entry={name,...options,tick,cut:false}
+      assert.ok(name==='signature'?shows[options.id].sounds[options.skill]?.[options.step]:cues[name],'no recipe for '+name)
+      // What stands on the stage may be struck and break with a sound of its own.
+      const [,fate]=/\.(struck|broken|driven)$/.exec(options.skill)||[]
+      const entry={...options,name:fate?{struck:'clash',broken:'fade',driven:'reflect'}[fate]:name,tick,cut:false}
       log.push(entry)
       return {cut(){entry.cut=true}}
     },
@@ -78,14 +63,14 @@ const types=list=>list.map(e=>e.name||e.type).sort()
 const met=new Set()
 let fought=0
 function fight(perFrame,a,b,...seeds){
-  const s=createMatch(a,b),ear=ears(),hands=seeds.map((seed,seat)=>player(seat,seed))
-  let truth=0
+  const s=createMatch(a,b),ear=ears(),hands=seeds.map((seed,seat)=>typeof seed==='function'?seed(s,seat):player(seat,seed))
+  let truth=0,out=-1
   const swung=new Set(),strike=(s,f,i)=>f.serial+'/'+i+'/'+s.round
   for(let n=0;n<6000&&s.phase!=='over';){
     const fresh=[]
     for(let k=0;k<perFrame;k++,n++){
       stepMatch(s,hands.map(h=>h(s)))
-      fresh.push(...s.fx.filter(e=>e.tick===s.tick))
+      fresh.push(...once(s.fx.filter(e=>e.tick===s.tick)))
       s.fighters.forEach((f,i)=>{if(strikes[f.move]&&f.frame>=clips[f.move].active[0])swung.add(strike(s,f,i))})
     }
     const all=ear.listen(s,{seat:0}),heard=blowsOf(all)
@@ -97,9 +82,11 @@ function fight(perFrame,a,b,...seeds){
     }
     fresh.forEach(e=>met.add(e.type))
     truth+=fresh.length
-    assert.deepEqual(types(heard),types(fresh),'tick '+s.tick)
+    // One knockout a round. Whoever falls together with the other one takes a heavy blow.
+    const due=fresh.map(e=>e.type!=='ko'?e:out===s.round?{type:'hit'}:(out=s.round,e))
+    assert.deepEqual(types(heard),types(due),'tick '+s.tick)
   }
-  assert.ok(truth>20,'a real fight took place')
+  assert.ok(truth>14,'only '+truth+' events in the fight of '+a+' and '+b)
   const rounds=ear.count('round'),judged=ear.count(...verdicts)
   assert.equal(ear.count('fight'),rounds)
   assert.ok(judged===rounds||judged===rounds-1,'one verdict per round')
@@ -109,9 +96,30 @@ function fight(perFrame,a,b,...seeds){
 }
 for(const [perFrame,fights] of [[1,12],[2,6],[5,6]])for(let pair=0;pair<fights;pair++)
   fight(perFrame,1+pair,1+(pair*5+3)%12,99+pair,7+pair*3)
-// Random buttons seldom run into the one armored charge, so its owner goes on until they do.
-for(let more=0;more<24&&!met.has('armor');more++)fight(1,2,1+more%12,200+more,300+more)
-assert.deepEqual([...met].sort(),contacts.slice().sort(),'the fights produced every kind of event')
+// What random hands seldom bring about: whoever has such a move does it again and
+// again until it has happened. Only a warp may be quiet for everybody.
+const rare={armor:m=>m.armor,parry:m=>m.parry,reflect:m=>m.reflect,swallow:m=>m.swallow,warp:m=>m.warp.length&&!m.quiet,heal:m=>m.gain.some(([,{hp}])=>hp)}
+const insists=(move,seed)=>(s,seat)=>{
+  const others=player(seat,seed),roll=random(seed*7)
+  let script
+  return s=>{
+    if(script?.done)script=null
+    if(!script&&s.phase==='fight'&&roll()<.08)script=doing(s,seat,{steps:[move],after:0})
+    const mask=others(s)
+    return script?script.next():mask
+  }
+}
+for(let more=0;more<12&&!met.has('tech');more++)fight(1,1+more,12-more,insists('throw',400+more),insists('throw',500+more))
+for(const [type,has] of Object.entries(rare)){
+  const owners=kits.flatMap((kit,id)=>movesOf(id)?.filter(has).map(m=>[id,m.id])||[])
+  if(!owners.length&&type==='warp'){met.add(type);continue}
+  assert.ok(owners.length,'nobody has a move for '+type)
+  for(let more=0;more<24&&!met.has(type);more++){
+    const [id,move]=owners[more%owners.length]
+    fight(1,type==='reflect'||type==='swallow'?1:1+more%12,id,type==='reflect'||type==='swallow'?insists('beep:1',200+more):200+more,insists(move,300+more))
+  }
+}
+assert.deepEqual(contacts.filter(type=>!met.has(type)),[],'the fights did not produce every kind of event')
 console.log('Sound: every event of '+fought+' fights heard once, at one, two and five ticks per picture')
 
 // The picture may also be taken between two ticks, with broken numbers.
@@ -122,7 +130,7 @@ for(const hz of [50,75,144,240]){
     for(let k=beat.ticks(1/hz);k>0;k--){
       old=snapshot(s)
       stepMatch(s,hands.map(h=>h(s)))
-      truth.push(...s.fx.filter(e=>e.tick===s.tick))
+      truth.push(...once(s.fx.filter(e=>e.tick===s.tick)))
     }
     ear.listen(tween(old,s,beat.share),{seat:0})
   }
@@ -143,15 +151,21 @@ function online(a,b,seed,delay){
   const known=new Map(),tally={changed:0,held:0,back:0},real={swing:0,leap:0,signature:0,ready:0},waved=new Set()
   let clock=0,base=0,shown=0
   while(server.phase!=='over'&&clock<4200){
-    const masks=hands.map(h=>h(server)),was=server.fighters.map(({serial,leap,cooldown})=>({serial,leap,cooldown}))
+    const masks=hands.map(h=>h(server)),was=server.fighters.map(({serial,leap,gauge,frame})=>({serial,leap,gauge,frame}))
     stepMatch(server,masks)
     server.fighters.forEach((f,i)=>{
-      if(f.serial!==was[i].serial){real.swing+=!!strikes[f.move]||f.move==='toss';real.signature+=f.move==='special'}
+      const fresh=f.serial!==was[i].serial,skill=f.move==='special'&&!shows[f.id].sounds?.[f.skill]&&own(f.id,f.skill,f.force)
+      // A move without sounds of its own at least moves the air.
+      if(skill)for(const {at,power} of skill.hits)real.swing+=(fresh?0:was[i].frame)<at-[5,7,9][power]&&f.frame>=at-[5,7,9][power]
+      // So does a blow, unless it is broken off before the arm comes forward.
+      const {power}=strikes[f.move]||{},wind=power!==undefined&&clips[f.move].active[0]-[5,7,9][power]
+      if(wind)real.swing+=(fresh?0:was[i].frame)<wind&&f.frame>=wind
+      if(fresh){real.swing+=f.move==='toss';real.signature+=f.move==='special'&&!!shows[f.id].sounds?.[f.skill]}
       real.leap+=f.leap>=hop.first&&was[i].leap<hop.first
-      real.ready+=i===me&&!f.cooldown&&was[i].cooldown===1
+      real.ready+=i===me&&f.gauge>=gauge.full&&was[i].gauge<gauge.full&&server.phase==='fight'
     })
     given.push(masks);past.push(copy(server))
-    truth.push(...server.fx.filter(e=>e.tick===server.tick))
+    truth.push(...once(server.fx.filter(e=>e.tick===server.tick)))
     clock++
     // Snapshots arrive every third tick, late and unevenly.
     const late=delay+Math.floor(roll()*4)
@@ -171,8 +185,8 @@ function online(a,b,seed,delay){
     if(s.tick<shown)tally.back++
     shown=s.tick
     const heard=ear.listen(s,{seat:me}),listed=new Map()
-    for(const e of s.fx){
-      const key=e.attacker+'@'+e.tick
+    for(const e of once(s.fx)){
+      const key=kin(e)+'@'+e.tick
       listed.set(key,[...listed.get(key)||[],e])
     }
     // Every strike on the screen makes wind, unless it is shown when it is over.
@@ -210,6 +224,8 @@ for(let n=0;n<12;n++){
   // type it had when it was first shown.
   const blows=blowsOf(ear.log).filter(e=>!e.again),used=new Set()
   for(const e of truth){
+    // Whatever happened just before we stopped has not reached the picture yet.
+    if(server.phase!=='over'&&e.tick>server.tick-30)continue
     const k=blows.findIndex((x,i)=>!used.has(i)&&x.tick>=e.tick-4&&x.tick<=e.tick+30)
     assert.ok(k>=0,label+': '+e.type+' at '+e.tick+' stayed silent')
     used.add(k)
@@ -217,7 +233,8 @@ for(let n=0;n<12;n++){
   sum.true+=truth.length;sum.heard+=blows.length
   const kos=new Set(truth.filter(e=>e.type==='ko').map(e=>e.tick)).size
   assert.equal(ear.count('ko'),kos,label+': one knockout sound per knockout')
-  assert.equal(ear.count('fight'),ear.count('round'),label)
+  // A match that was stopped in an introduction has a round that nobody has opened yet.
+  if(server.phase!=='intro')assert.equal(ear.count('fight'),ear.count('round'),label)
   const said=ear.log.filter(e=>verdicts.includes(e.name)),{wins:[x,y]}={wins:server.fighters.map(f=>f.wins)}
   assert.ok(said.length>=Math.max(x,y),label)
   if(server.phase==='over'){
@@ -229,8 +246,9 @@ assert.ok(sum.changed>5&&sum.back>100&&sum.held>10,'the connection was bad enoug
 // Guesses that never came true are heard as well, but they are rare.
 assert.ok(sum.heard<sum.true*1.04,'phantom sounds '+(sum.heard-sum.true))
 // What the fighters do sounds once each, however often its ticks are replayed.
+// A guess that still holds ↑ jumps as soon as it can, when the hand has long let go.
 for(const [name,[real,heard]] of Object.entries(acts))
-  assert.ok(real>5&&heard<=real*1.03+3&&heard>real*.8,name+' happened '+real+' times and was heard '+heard+' times')
+  assert.ok(real>5&&heard<=real*(name==='leap'?1.4:1.03)+3&&heard>real*.8,name+' happened '+real+' times and was heard '+heard+' times')
 console.log('Sound: 12 online fights, '+sum.true+' events, '+sum.back+' steps back, '+sum.changed+' changed types, '+(sum.heard-sum.true)+' wrong guesses heard')
 console.log('       real and heard: '+Object.entries(acts).map(([k,v])=>k+' '+v.join('/')).join(', '))
 
@@ -299,30 +317,49 @@ for(const [seat,won,last] of [[0,'won','victory'],[1,'lost','defeat'],[-1,'won',
   assert.deepEqual(ear.scenes.at(-1).won,seat!==1)
   assert.equal(ear.count('perfect'),seat===1?0:2,'nobody is teased')
 }
-// The own signature move: refused once per press, announced once when it is back.
+// The gauge is announced when it is full, and again only after it has been spent.
 {
-  const ear=ears(),s=run(createMatch(9,1),ear,idle,s=>s.phase==='fight')
-  run(s,ear,(s,n)=>[n<2||n>60&&n<64||n>90&&n<130?bits.special:0,bits.special],s=>s.tick>200&&!s.fighters[0].cooldown)
-  ear.listen(s,{seat:0})
-  assert.deepEqual([ear.count('deny'),ear.count('ready')],[2,1],'heard '+ear.count('deny')+' refusals')
+  const ear=ears(),s=run(createMatch(1,8),ear,idle,s=>s.phase==='fight'),[me]=s.fighters,last=movesOf(1).find(m=>m.super).id
+  const jab=()=>{close(s);const {tick}=s;run(s,ear,(s,n)=>[n<3?bits.jab:0,0],s=>s.tick>tick+60)}
+  me.gauge=gauge.full-5
+  jab();jab()
+  assert.equal(ear.count('ready'),1)
+  close(s)
+  const hand=doing(s,0,{steps:[last],after:0})
+  run(s,ear,()=>[hand.next(),0],()=>hand.done)
+  assert.deepEqual([ear.count('super'),me.gauge<gauge.full,ear.count('ready')],[1,true,1])
+  run(s,ear,idle,s=>s.fighters.every(f=>f.move==='idle'))
+  me.gauge=gauge.full-5
+  jab()
+  assert.equal(ear.count('ready'),2)
 }
 // A thumb adds the direction a moment after the button. The blow that comes out
 // then is heard, the one that was given up is not.
-for(const [first,then,move,wind] of [[bits.jab,D,'body',1],[bits.jab,G,'throw',0],[bits.front,U,'airkick',1],[bits.jab,0,'jab',1]]){
+for(const [first,then,move,wind] of [[bits.jab,bits.down,'body',1],[bits.front,bits.up,'airkick',1],[bits.jab,0,'jab',1]]){
   const ear=ears(),s=run(createMatch(1,2),ear,idle,s=>s.phase==='fight'),met=new Set()
   run(s,ear,(s,n)=>{met.add(s.fighters[0].move);return [n<2?first:n<12&&then?first|then:0,0]},s=>s.remaining<3540)
   assert.ok(met.has(move),'it became '+[...met])
   assert.equal(ear.log.filter(e=>e.name==='swing'&&!e.cut).length,wind,move)
 }
-// The motifs repeat frame numbers of arsenal.js. If those change, a blow must
-// still have a step that leads up to it.
-for(const [id,skill] of skills.entries())for(const [frame] of skill?.pulses||[])
-  assert.ok(motifs[id].some(([at])=>at>1&&at<=frame&&at>=frame-13),'fighter '+id+' strikes at '+frame+' without a sound')
+// The sounds of a move are written next to its frames, not derived from them. A blow
+// must have one that leads up to it, with every strength of the button.
+for(const [id,kit] of kits.entries())for(const {id:move} of kit?.moves||[])for(const force of [0,1,2]){
+  const skill=own(id,move,force),steps=shows[id]?.sounds?.[move],name=skill.name||move
+  if(skill.kind!=='normal'&&!skill.part)assert.ok(steps?.length,name+' of '+id+' has no sound')
+  if(!steps)continue
+  // One button may take longer than another. What can never be heard with this one does
+  // not count.
+  const heard=when=>!when||when({id,skill:move,force,touch:9,clean:true,tipped:true,count:9,wait:9,lift:1,grab:true})
+  for(const [frame,gain,recipe,when,seconds] of steps)
+    assert.ok(frame>=1&&(frame<=skill.frames||!heard(when))&&gain>0&&typeof recipe==='function'&&(!when||typeof when==='function')&&!(seconds<=0),name+' of '+id+' at '+frame)
+  for(const hit of skill.hits)if(!hit.held)
+    assert.ok(steps.some(([at])=>at<=hit.at&&at>=hit.at-13),name+' of '+id+' strikes at '+hit.at+' without a sound')
+}
 // Practice has no rounds, no clock and no knockout.
 {
   const ear=ears(),s=createMatch(6,7,{drill:true}),hand=player(0,5)
   s.phase='fight'
-  run(s,ear,s=>[hand(s),0],s=>s.tick>=3000)
+  run(s,ear,s=>[hand(s),0],s=>s.tick>=5400)
   assert.ok(ear.count('hit')>20)
   assert.equal(ear.count('ko','round','fight','hurry','tick','timeup',...verdicts),0)
   assert.deepEqual(ear.scenes.map(e=>e.name),['fight'])
@@ -384,6 +421,23 @@ for(const [last,cut] of [[[207,'jab',7],false],[[207,'hurt',2],true]]){
     ear.listen(c,{seat:0})
   }
   assert.deepEqual(ear.log.filter(e=>e.name==='swing').map(e=>e.cut),[cut],last[1])
+}
+// What the other one does is a guess for a few ticks. When it turns out to be another
+// move, the first sound is taken back and the right one is heard.
+for(const [moves,heard] of [
+  [['homerun','homerun','split','split'],[['homerun',true],['split',false]]],
+  [['homerun','homerun','cross','cross'],[['homerun',true],['swing',false]]],
+  [['cross','cross','split','split'],[['swing',true],['split',false]]],
+  [['homerun','homerun','homerun','homerun'],[['homerun',false]]]
+]){
+  const ear=ears(),s=createMatch(1,12)
+  for(const [i,move] of ['idle',...moves].entries()){
+    const c=copy(s),skill=own(12,move)?move:''
+    Object.assign(c,{phase:'fight',tick:200+2*i})
+    Object.assign(c.fighters[1],i?{move:skill?'special':move,skill,frame:2*i-1,serial:4}:{serial:3})
+    ear.listen(c,{seat:0})
+  }
+  assert.deepEqual(ear.log.filter(e=>['swing','signature'].includes(e.name)&&!e.step).map(e=>[e.skill||e.name,e.cut]),heard,moves.join())
 }
 // Whoever joins in the middle, or comes back to the page, is not greeted with
 // everything that happened in the last half second.

@@ -1,16 +1,14 @@
-// The fight HUD: health, clock, signature gauge, combos and round calls.
+// The fight HUD: health, clock, super gauge, combos and round calls.
 // commentary.js decides what there is to say, this file puts it on the page and
 // writes to the DOM only where something changed.
 import './hud.css'
-import {cooldownFrames} from './arsenal.js'
+import {signs} from './commands.js'
+import {finisher} from './kits.js'
 import {roster} from './roster.js'
-import {techniques} from './techniques.js'
 import {commentary} from './commentary.js'
 import {knockout} from './knockout.js'
 
 const portraits=import.meta.glob('./portraits/*.webp',{eager:true,import:'default'})
-// One bar of the gauge is one second of the cooldown.
-const bars=Math.ceil(cooldownFrames/60)
 export const calm=matchMedia('(prefers-reduced-motion: reduce)')
 // The share of the width of `view` where the two halves of the pad lie on it.
 // Nothing while they stand below it or are not shown.
@@ -41,21 +39,26 @@ function panel(root,i){
   root.innerHTML='<div class="head"><img alt="" draggable="false"></div><section>'+
     '<div class="names"><em></em><b></b><div class="wins"><i></i><i></i></div></div>'+
     '<div class="hp" role="meter" aria-valuemin="0" aria-valuemax="100"><i></i><b></b></div>'+
-    '<div class="charge">'+'<i></i>'.repeat(bars)+'<b></b><span></span></div></section>'+
+    '<div class="super" role="meter" aria-valuemin="0" aria-valuemax="100"><i></i><p><b>필살기</b><span></span><kbd></kbd></p></div></section>'+
     '<div class="hud-feed" aria-hidden="true"><p class="hud-word"></p><p class="hud-combo"><b></b><i>HITS</i><span></span></p></div>'
   const at=q=>root.querySelector(q),is=memory(),out=i?1:-1
-  const [head,img,label,name,hp,charge,wait,technique,note,chain]=
-    ['.head','img','em','.names b','.hp','.charge','.charge b','.charge span','.hud-word','.hud-combo'].map(at)
-  const wins=root.querySelectorAll('.wins i'),cells=root.querySelectorAll('.charge i')
+  const [head,img,label,name,hp,power,technique,way,note,chain]=
+    ['.head','img','em','.names b','.hp','.super','.super span','.super kbd','.hud-word','.hud-combo'].map(at)
+  const wins=root.querySelectorAll('.wins i')
   let health=100
-  return (f,now,who)=>{
+  return (f,now,who,mine)=>{
     if(is('id',f.id)){
       const {name:text,color}=roster[f.id-1]
       img.src=portraits['./portraits/'+f.id+'.webp']
       head.style.background=color
       name.textContent=text
-      technique.textContent=techniques[f.id-1].name
+      technique.textContent=finisher(f.id).name
     }
+    // The hands that make it are only shown to whom they belong. A motion that has to
+    // be made twice is written once, two of them would meet below the clock.
+    const {command,buttons}=finisher(f.id),[,half]=command.match(/^(\d+)\1$/)||[]
+    const hint=mine?signs(half||command,f.face).map(({sign,charge})=>charge?sign+'모아':sign).join('')+(half?'×2':'')+' + '+(buttons==='kick'?'발':'주먹'):''
+    if(is('way',hint))way.textContent=hint
     if(is('label',who))label.textContent=who
     if(is('wins',now.wins))wins.forEach((el,k)=>el.classList.toggle('won',now.wins>k))
     if(is('hp',now.hp)){
@@ -68,24 +71,22 @@ function panel(root,i){
     }
     // Somebody else may come in with the same health.
     const spoken=roster[f.id-1].name+' 체력 '+now.hp
-    if(is('spoken',spoken))hp.setAttribute('aria-label',spoken)
+    if(is('spoken',spoken)){
+      hp.setAttribute('aria-label',spoken)
+      power.setAttribute('aria-label',roster[f.id-1].name+' 필살기 게이지')
+    }
     if(is('trail',now.trail))hp.style.setProperty('--trail',1-now.trail/100)
-    // The gauge runs all the time, so only the bar that moves is written, in
-    // steps of about a pixel.
-    cells.forEach((cell,k)=>{
-      const full=Math.floor(Math.max(0,Math.min(1,now.charge*bars-k))*20)/20
-      if(is('bar'+k,full))cell.style.setProperty('--full',full)
-    })
-    if(is('wait',now.wait)){
-      wait.textContent=now.wait?now.wait+'초':''
-      charge.classList.toggle('ready',!now.wait)
+    const full=now.gauge>=1,share=full?100:Math.floor(now.gauge*100)
+    if(is('gauge',share)){
+      power.style.setProperty('--full',share/100)
+      power.setAttribute('aria-valuenow',share)
     }
+    if(is('full',full))power.classList.toggle('ready',full)
     if(is('ready',now.ready)&&now.ready){
-      // A wave runs through the full gauge and lifts the name at its end.
-      cells.forEach((cell,k)=>play(cell,[{},{scale:'1 2.6',filter:'brightness(1.6)',offset:.3},{}],420,k*55))
-      play(technique,[{},{scale:1.34,offset:.25},{}],560,200)
+      play(power.firstChild,[{},{scale:'1 2.4',filter:'brightness(1.7)',offset:.3},{}],420)
+      // It hops instead of growing, beside it stands the clock.
+      play(technique.parentElement,[{},{translate:'0 -.35em',filter:'brightness(1.5)',offset:.25},{}],560,120)
     }
-    if(is('refused',now.refused)&&now.refused)shake(charge,.5,260)
     if(is('note',now.note?.serial)){
       note.classList.toggle('on',!!now.note)
       if(now.note){
@@ -99,7 +100,8 @@ function panel(root,i){
         const [count,,damage]=chain.children
         count.textContent=now.chain.hits
         damage.textContent='피해 '+now.chain.damage
-        play(count,[{scale:1.36},{scale:.96,offset:.55},{scale:1}],210)
+        // It stretches upwards, a quick flurry would cover the word beside it all along.
+        play(count,[{scale:'1.04 1.42'},{scale:'1 .94',offset:.55},{scale:1}],210)
       }
     }
   }
@@ -181,7 +183,7 @@ export function hud(root){
     if(!desk.read(s,seat,confirmed))return now[seat]
     now=[0,1].map(i=>desk.seat(s,i,confirmed))
     const who=[0,1].map(i=>labels[i]||i+1+'P')
-    for(const i of [0,1])panels[i](s.fighters[i],now[i],who[i])
+    for(const i of [0,1])panels[i](s.fighters[i],now[i],who[i],i===seat)
     if(is('rest',now[0].rest))root.classList.toggle('rest',now[0].rest)
     const time=s.drill?'∞':String(s.time).padStart(2,'0'),hurry=!s.drill&&s.time<=10
     if(is('time',time)){

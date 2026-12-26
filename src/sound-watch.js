@@ -2,9 +2,10 @@
 // state itself: online play recomputes the last ticks again and again, so an
 // event can change its type, move by a tick or disappear for a while. The rules
 // that keep every moment audible exactly once all live here, without any audio.
-import {clips,strikes,grab,hop} from './arsenal.js'
+import {clips,strikes,gauge,grab,hop} from './arsenal.js'
+import {own,skillOf} from './kits.js'
+import {shows} from './kits/shows.js'
 import {kindOf,limbOf} from './sound-effects.js'
-import {motifs} from './sound-motifs.js'
 
 // Online play replays up to 24 ticks. A longer way back is another match.
 const replay=45
@@ -13,10 +14,10 @@ const drift=16,nudge=4
 // Whoever turns up in the middle of a fight, or was away for this long, does not
 // want to hear the last half second in one bang.
 const away=60,fresh=6
-const signature=1024,chained=2048
 // The call to fight appears 42 ticks before anybody can move.
 const untilCall=s=>Math.max(0,s.timer-42)/60
 const blows=new Set(['hit','ko','block','just','parry','armor','grab'])
+const plain=new Set([...blows,'tech','thud','land','super','clash','fade','warp','heal','reflect','swallow'])
 const felled=new Set(['hurt','air','held','ko','down'])
 // Whooshes start this many frames ahead of the first active one, by strength.
 const ahead=[5,7,9]
@@ -38,7 +39,7 @@ export function watcher({play,scene=()=>{},mood=()=>{}}){
   function quiet(){
     past=round=shown=tension=null
     seen=new Map()
-    actors=[0,1].map(()=>({recent:[],now:null,leapt:-999,ready:-999,denied:-999,charging:false,held:false}))
+    actors=[0,1].map(()=>({recent:[],now:null,leapt:-999,ready:-999,gauge:null}))
   }
   quiet()
 
@@ -59,7 +60,7 @@ export function watcher({play,scene=()=>{},mood=()=>{}}){
     course(s,seat,sound)
     happened(s,place,sound)
     s.fighters.forEach((f,i)=>act(s,f,actors[i],place(f.x),sound))
-    if(s.fighters[seat])signatureOf(s,s.fighters[seat],actors[seat],sound)
+    if(s.fighters[seat])full(s,s.fighters[seat],actors[seat],sound)
     past={tick:s.tick,phase:s.phase,ids:s.fighters.map(f=>f.id)}
   }
 
@@ -165,17 +166,21 @@ export function watcher({play,scene=()=>{},mood=()=>{}}){
     }
   }
   function tell(s,e,pan,sound,again){
-    const {type,power,skill,move}=e
-    const kind=skill?limbOf(skill,power):kindOf(move)
+    const {type,power,skill,move}=e,{id}=s.fighters[e.attacker]
+    if(!plain.has(type)||e.quiet)return
+    // What stands or flies about may have a voice of its own.
+    const maker=e.owner||id,fate=type==='clash'?skill+'.struck':type==='fade'&&e.shot.hits<1?skill+'.broken':e.own?e.own+'.driven':''
+    if(shows[maker]?.sounds?.[fate])return sound('signature',{pan,id:maker,skill:fate,step:0})
+    const kind=skill?limbOf(own(id,skill),power):kindOf(move)
     if(type==='ko'){
       // In a drill, and when a throw ends after the bell, it is just a blow.
       const final=!s.drill&&(s.phase!=='round'||s.timer>140)
       if(final&&round&&!round.ko){
         round.ko=true
-        sound('ko',{pan:pan*.5,kind,skill,again})
-      }else if(!again)sound('hit',{pan,power:2,kind,skill})
+        sound('ko',{pan:pan*.5,kind,id,skill,again})
+      }else if(!again)sound('hit',{pan,power:2,kind,id,skill})
     }else if(type==='hit'){
-      sound('hit',{pan,power,kind,skill,counter:e.counter?1:e.punish?.5:0,rate:1+.012*Math.min(6,(e.combo||1)-1)})
+      sound('hit',{pan,power,kind,id,skill,counter:e.counter?1:e.punish?.5:0,rate:1+.012*Math.min(6,(e.combo||1)-1)})
     }else sound(type,{pan,power})
   }
 
@@ -183,14 +188,17 @@ export function watcher({play,scene=()=>{},mood=()=>{}}){
   // comes back is recognized by its serial and the time it began.
   function act(s,f,a,pan,sound){
     const start=s.tick-f.frame
-    let now=a.recent.find(x=>x.serial===f.serial&&x.move===f.move&&Math.abs(x.start-start)<=drift)
+    let now=a.recent.find(x=>x.serial===f.serial&&x.move===f.move&&x.skill===f.skill&&Math.abs(x.start-start)<=drift)
     if(!now){
-      now={serial:f.serial,move:f.move,done:new Set(),voices:[]}
+      now={serial:f.serial,move:f.move,skill:f.skill,done:new Set(),voices:[]}
       // Whoever is struck lets go of his signature move, and a blow that turned
       // into something else before it came out has not moved any air. When the
       // picture steps back, nothing of that has happened.
-      const was=a.now,dropped=was&&s.tick>=past?.tick&&
-        (strikes[was.move]?was.frame<clips[was.move].active[0]:was.move==='special'&&felled.has(f.move))
+      // One part of a move goes over into the next, and its sound rings on. Under the
+      // same serial it is the next guess at what he does, and the last one was wrong.
+      const was=a.now,wrong=was?.serial===f.serial&&was.skill!==f.skill&&(f.move==='special'||strikes[f.move])
+      const dropped=was&&s.tick>=past?.tick&&
+        (strikes[was.move]?was.frame<clips[was.move].active[0]:was.move==='special'&&(felled.has(f.move)||wrong))
       if(dropped)for(const v of was.voices)v.cut(.04)
       a.recent=[...a.recent.slice(-5),now]
     }
@@ -217,10 +225,14 @@ export function watcher({play,scene=()=>{},mood=()=>{}}){
       const [first,last]=clips[f.move].active,{power}=strike,from=first-ahead[power]
       once('swing',from,last-from+trailing,()=>f.touch?null:sound('swing',{pan,power,kind:kindOf(f.move),lead:until(first)}))
     }else if(f.move==='special'){
-      for(const [step,[frame,,,when]] of motifs[f.id].entries()){
-        if(when&&!when(f))continue
-        once(step,frame,when||!step?warning:onTime,()=>sound('signature',{pan,skill:f.id,step}))
+      const skill=skillOf(f),steps=shows[f.id]?.sounds?.[f.skill]
+      if(steps)for(const [step,[frame,,,when]] of steps.entries()){
+        if(when&&!when(f,s))continue
+        once(step,frame,when||!step?warning:onTime,()=>sound('signature',{pan,id:f.id,skill:f.skill,step}))
       }
+      // As long as nobody has given it a sound a move at least moves the air.
+      else skill?.hits.forEach(({at,to,power,limb},i)=>once(i,at-ahead[power],to-at+ahead[power]+trailing,()=>
+        sound('swing',{pan,power,kind:String(limb||'').endsWith('Foot')?'kick':'punch',lead:until(at)})))
     }else if(f.move==='dash')once('dash',1,8,()=>sound('dash',{pan}))
     else if(f.move==='back')once('back',1,8,()=>s.fx.some(e=>e.type==='tech'&&s.tick-e.tick<20)?null:sound('retreat',{pan}))
     else if(f.move==='throw')once('reach',1,6,()=>sound('reach',{pan}))
@@ -228,25 +240,14 @@ export function watcher({play,scene=()=>{},mood=()=>{}}){
     else if(f.move==='toss')once('heave',grab.release-10,8,()=>sound('swing',{pan,power:2,kind:'kick',lead:until(grab.release)}))
   }
 
-  // The own signature move: ready again, or asked for too early.
-  function signatureOf(s,f,a,sound){
-    const pressed=!!(f.last&signature)
-    if(s.phase==='fight'){
-      if(f.cooldown>0&&f.cooldown<=30)a.charging=true
-      else if(!f.cooldown&&a.charging){
-        a.charging=false
-        if(Math.abs(s.tick-a.ready)>120)sound('ready')
-        a.ready=s.tick
-      }
-      // A press is remembered for eleven ticks. If the move gets ready within
-      // them it still comes out, and there is nothing to refuse.
-      const asked=pressed&&!a.held||f.queue?.some(([mask,ttl])=>mask&signature&&!(mask&chained)&&ttl>=10)
-      if(asked&&f.cooldown>11&&f.move!=='special'&&!f.tipped&&Math.abs(s.tick-a.denied)>20){
-        a.denied=s.tick
-        sound('deny')
-      }
-    }
-    a.held=pressed
+  // The own gauge is full: the super move is there. Online it may fall back again
+  // for a few ticks, or be full once more when the picture steps back behind the
+  // moment in which it was spent. `ready` is when it was last seen full.
+  function full(s,f,a,sound){
+    const now=f.gauge>=gauge.full
+    if(s.phase==='fight'&&now&&a.gauge===false&&Math.abs(s.tick-a.ready)>60)sound('ready')
+    if(now)a.ready=s.tick
+    a.gauge=now
   }
   // The page has chosen the music itself. Whatever is drawn next asks again.
   const forget=()=>{shown=null}

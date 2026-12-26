@@ -1,4 +1,6 @@
-// Every number that decides how a move plays lives in this file. The match
+// The numbers of everything all twelve have in common: the blows of the six
+// buttons, throws, steps and jumps, and what makes one fighter stronger or
+// quicker than the next. What each of them can do alone is in kits/. The match
 // simulation, the CPU opponent, the training overlay and the command list all
 // read the same tables, so what the screen explains is what the game does.
 //
@@ -8,7 +10,6 @@
 import {moves,maneuvers} from './motion.js'
 
 export const clips=Object.fromEntries([...moves,...maneuvers].map(m=>[m.id,m]))
-clips.special={id:'special',frames:60}
 
 // tier   A touching strike may be cancelled into any strike of a higher tier.
 // level  high: ducking makes it miss. low: only a crouching guard stops it.
@@ -22,23 +23,34 @@ clips.special={id:'special',frames:60}
 // spot   which part of the body recoils.
 export const strikes={
   jab:     {tier:1,level:'high',damage:5, stun:21,block:16,push:.014,shove:.026,step:.06,power:0,spot:'head'},
-  body:    {tier:1,level:'mid', damage:5, stun:23,block:17,push:.014,shove:.026,step:.05,power:0,spot:'body'},
+  shin:    {tier:1,level:'mid', damage:5, stun:20,block:15,push:.018,shove:.030,step:.05,power:0,spot:'leg'},
   cross:   {tier:2,level:'high',damage:8, stun:25,block:18,push:.018,shove:.034,step:.13,power:1,spot:'head'},
-  lowkick: {tier:2,level:'low', damage:7, stun:26,block:18,push:.016,shove:.034,step:.07,power:0,spot:'leg'},
   hook:    {tier:3,level:'mid', damage:10,stun:28,block:19,push:.022,shove:.044,step:.14,power:1,spot:'head'},
   front:   {tier:3,level:'mid', damage:10,stun:30,block:21,push:.058,shove:.064,step:.10,power:1,spot:'body'},
-  upper:   {tier:4,level:'mid', damage:12,stun:0, block:18,push:0,   shove:.040,step:.12,power:2,spot:'head',fell:[.078,.010]},
   high:    {tier:4,level:'high',damage:15,stun:0, block:22,push:0,   shove:.060,step:.12,power:2,spot:'head',fell:[.048,.040]},
+  body:    {tier:1,level:'mid', damage:5, stun:23,block:17,push:.014,shove:.026,step:.05,power:0,spot:'body'},
+  toe:     {tier:1,level:'low', damage:4, stun:20,block:15,push:.014,shove:.028,step:.03,power:0,spot:'leg'},
+  dig:     {tier:2,level:'mid', damage:8, stun:24,block:17,push:.020,shove:.036,step:.09,power:1,spot:'body'},
+  lowkick: {tier:2,level:'low', damage:7, stun:26,block:18,push:.016,shove:.034,step:.07,power:0,spot:'leg'},
+  upper:   {tier:4,level:'mid', damage:12,stun:0, block:18,push:0,   shove:.040,step:.12,power:2,spot:'head',fell:[.078,.010]},
   sweep:   {tier:4,level:'low', damage:9, stun:0, block:18,push:0,   shove:.040,step:.08,power:1,spot:'leg', fell:[.036,.008]},
-  airpunch:{tier:3,level:'over',damage:8, stun:24,block:13,push:.012,shove:.022,step:0,  power:1,spot:'head',air:true},
-  airkick: {tier:3,level:'over',damage:10,stun:25,block:14,push:.016,shove:.028,step:0,  power:1,spot:'head',air:true},
+  airjab:   {tier:3,level:'over',damage:6, stun:20,block:11,push:.010,shove:.018,step:0,power:0,spot:'head',air:true},
+  airtoe:   {tier:3,level:'over',damage:6, stun:20,block:11,push:.010,shove:.018,step:0,power:0,spot:'head',air:true},
+  airpunch: {tier:3,level:'over',damage:8, stun:24,block:13,push:.012,shove:.022,step:0,power:1,spot:'head',air:true},
+  airkick:  {tier:3,level:'over',damage:9, stun:25,block:14,push:.016,shove:.028,step:0,power:1,spot:'head',air:true},
+  airhammer:{tier:3,level:'over',damage:11,stun:26,block:15,push:.018,shove:.032,step:0,power:2,spot:'head',air:true},
+  airheel:  {tier:3,level:'over',damage:11,stun:26,block:15,push:.022,shove:.036,step:0,power:2,spot:'head',air:true},
 }
 
-// Which strike a button gives. Crouching and airborne fighters use their own.
-export const crouching={jab:'body',cross:'body',hook:'upper',front:'lowkick',high:'sweep'}
-export const airborne={jab:'airpunch',cross:'airpunch',hook:'airpunch',front:'airkick',high:'airkick'}
-// Tapping the jab button walks through this string while each blow connects.
-export const string={jab:'cross',cross:'hook'}
+// The six buttons, light to heavy, and what they give to somebody who stands,
+// crouches or flies. The names on the buttons are those of the standing blows.
+export const punches=['jab','cross','hook'], kicks=['shin','front','high']
+export const buttons=[...punches,...kicks]
+export const crouching={jab:'body',cross:'dig',hook:'upper',shin:'toe',front:'lowkick',high:'sweep'}
+export const airborne={jab:'airjab',cross:'airpunch',hook:'airhammer',shin:'airtoe',front:'airkick',high:'airheel'}
+// Tapping one of the light buttons walks through its string while each blow
+// connects.
+export const string={jab:{jab:'cross',cross:'hook'},shin:{shin:'front',front:'high'}}
 
 // Damage of the first, second, third... blow of one combo.
 export const scaling=[1,.85,.7,.58,.48,.4]
@@ -77,34 +89,16 @@ export const leapFrame=tick=>{
 export const rest={down:24,rise:24}
 // Guarding within this many ticks of raising the hands is a just guard.
 export const justWindow=6
-export const cooldownFrames=300
 
-// Signature moves. A pulse is [first active frame, damage, reach, limb]. The
-// limb places the spark, a number is a fixed height instead. Travel is
-// [start, end, displacement] along the facing direction, eased at both ends.
-// The last pulse knocks the victim down with the given `fell` speeds.
-//
-// then    moves that may cut the clip short: [first frame, last frame, need],
-//         need 1 a blow that touched, 2 a clean hit with the tip.
-// delay   [frame, ticks] holding the button keeps the pose for that long.
-// quick   letting go before frame `at` skips the charge for a short blow.
-// duck    frames during which high strikes pass overhead.
-// tip     [distance, damage, fell] beyond that distance.
-export const skills=[
-  null,
-  {pulses:[[12,8,1.18,'leftHand'],[22,14,1.26,'rightHand']],travel:[[4,12,.32],[14,22,.32]],fell:[.050,.046],then:{front:[14,44,1]}},
-  {pulses:[[18,20,1.02,1.11]],travel:[[6,18,.85]],armor:[4,20],fell:[.040,.085]},
-  {pulses:[[10,5,1.12,'leftHand'],[19,7,1.16,'rightHand'],[32,13,1.38,'rightFoot']],travel:[[4,10,.2],[20,32,.18]],fell:[.060,.044],delay:[26,16]},
-  {pulses:[[22,19,1.77,'rightFoot']],travel:[[10,22,.36]],tip:[1.42,24,[.070,.003]],fell:[.044,.060],then:{high:[24,44,2],front:[24,44,2],special:[24,44,2]}},
-  {pulses:[[24,22,1.12,'leftHand']],travel:[[1,10,-.46],[13,24,1.04]],fell:[.056,.040]},
-  {pulses:[[30,21,1.92,.40]],travel:[],fell:[.082,.020]},
-  {pulses:[[22,18,1.12,'rightFoot']],travel:[[8,24,.86]],level:'over',fell:[.044,.030],hop:[12,33],then:{jump:[33,48,0]}},
-  {pulses:[[26,18,3.55,.90]],travel:[],lasts:5,fell:[.036,.052],quick:{at:12,to:24,damage:15,reach:1.26}},
-  {pulses:[[22,19,1.34,'rightFoot']],travel:[[15,22,.31]],level:'low',fell:[.040,.010],duck:[6,34],then:{throw:[10,20,0]}},
-  {pulses:[[20,12,1.32,'rightHand']],travel:[[16,20,.18]],parry:[1,17,28],fell:[.046,.058]},
-  {pulses:[[22,3,1.08,'rightHand'],[36,22,1.15,.24]],travel:[[13,22,.25]],throws:true,fell:[.030,.014]},
-  {pulses:[[25,22,1.29,'rightHand']],travel:[[8,22,.64]],level:'over',fell:[.066,.018]},
-]
+// The super gauge. It fills with what somebody deals, blocks and takes, stays
+// from round to round and is spent as a whole on the super move.
+// deal, press  per point of damage dealt, and that share of it on a guard
+// take         per point of damage taken
+// just         for a just guard or a parry
+// use          for a special move, whether it meets anybody or not
+export const gauge={full:1000,deal:8,press:.4,take:5,just:60,use:8}
+// Ticks everything stands still when a super move begins.
+export const flash=52
 
 // What sets the twelve apart beyond their limbs. Multipliers unless noted.
 // power damage dealt, tough damage taken, walk, dash, leap (jump distance and
@@ -117,16 +111,16 @@ const norm={power:1,tough:1,walk:1,dash:1,leap:1,step:1,reel:1,clutch:0,wrench:1
   safe:0,just:justWindow,punch:1,kick:1,low:1,air:1,chip:1,brace:1,quick:0}
 export const traits=[
   norm,
-  {},                                                                               // 피시키드, the yardstick
-  {power:1.03,tough:.84,walk:.92,dash:.88,reel:1.35,clutch:.04,chip:0,brace:.45},   // 하늘소
-  {power:1.08,tough:.96,walk:1.08,dash:1.06,step:1.15},                             // 다럼쥐
-  {power:.87,tough:1.12,punch:.95,kick:1.05,walk:.94},                              // 레리어리
-  {power:1.02,tough:1.12,walk:1.06,dash:1.12,safe:4,quick:4},                       // Ospaggi
-  {power:1.05,tough:.98,walk:.94,reel:1.2,chip:0,brace:.45},                        // pgone
-  {power:.9,tough:.92,punch:1.12,kick:1.10,walk:1.14,dash:1.15,leap:1.14,step:2.2}, // 키노피오
-  {power:1.06,tough:.89,punch:1.06,kick:1.06,walk:.96,step:1.4,chip:0,brace:.45},   // 전기가오리
-  {power:1.17,tough:.79,walk:1.06,dash:1.10,step:2.2,low:1.22,chip:0},              // 최강맥둥이
-  {power:1.04,tough:1.08,kick:.95,just:9,quick:4},                                  // 다윈의불독
-  {power:.93,tough:1.12,walk:.95,dash:.94,clutch:.14,wrench:1.3},                   // Mahoraga
-  {power:1.01,tough:1.07,walk:.95,dash:.92,chip:0,brace:.45},                       // 고인돌
+  {},                                                                                             // 피시키드, the yardstick
+  {power:1.03,tough:.88,walk:.92,dash:.88,reel:1.35,clutch:.04,chip:0,brace:.45},                 // 하늘소
+  {power:1.05,tough:.96,punch:1.03,kick:1.03,walk:1.08,dash:1.06,step:1.15},                      // 다럼쥐
+  {power:.83,tough:1.05,punch:1.12,kick:1.18,walk:.94},                                           // 레리어리
+  {power:1.02,tough:1.12,punch:1.05,kick:1.05,walk:1.06,dash:1.12,safe:4,quick:4},                // Ospaggi
+  {power:1.03,tough:.98,punch:1.06,kick:1.06,walk:.94,reel:1.2,chip:0,brace:.45},                 // pgone
+  {power:.9,tough:.88,punch:1.20,kick:1.18,walk:1.14,dash:1.15,leap:1.14,step:2.2},               // 키노피오
+  {power:1.13,tough:.91,punch:.88,kick:.88,walk:.96,step:1.4,chip:0,brace:.45,quick:5},           // 전기가오리
+  {power:1.15,tough:.83,punch:.93,kick:.93,walk:1.06,dash:1.10,step:2.2,low:1.22,chip:0,quick:4}, // 최강맥둥이
+  {power:1.04,tough:1.08,punch:1.02,kick:.97,just:9,quick:3},                                     // 다윈의불독
+  {power:.93,tough:1.12,punch:1.10,kick:1.10,walk:.95,dash:.94,clutch:.14,wrench:1.3},            // Mahoraga
+  {power:1.05,punch:.89,kick:.89,walk:.95,dash:.92,chip:0,brace:.45},                             // 고인돌
 ].map(t=>({...norm,...t}))

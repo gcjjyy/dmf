@@ -1,46 +1,35 @@
+// The rules everybody shares: steps, jumps, the blows of the six buttons, strings,
+// guards, throws, knockdowns, rounds, and that a match can be replayed. How a move of
+// somebody's own is asked for and what it may consist of is in commands.mjs, whether
+// the real ones keep to the rules in kits.mjs.
 import assert from 'node:assert/strict'
 import {bits,createMatch,stepMatch,combatPose,wall,grabRange} from '../src/combat.js'
-import {clips,strikes,skills,traits,scaling,juggles,cooldownFrames,rest,hop,stage} from '../src/arsenal.js'
-import {cpuInput} from '../src/cpu.js'
+import {airborne,clips,crouching,hop,juggles,kicks,punches,rest,scaling,stage,strikes,traits} from '../src/arsenal.js'
+import {everything} from '../src/commands.js'
+import {aloft,gapOf} from '../src/contact.js'
 import {fighter} from '../src/fighter.js'
+import {kits,teach} from '../src/kits.js'
 import {physique} from '../src/physique.js'
+import {advance,alike,away,duel,events,flip,flying,free,grounded,ids,once,perform,place,player,press,record,sane,taught,until} from './ring.mjs'
 import {Scene} from 'three'
 
-const {left:L,right:R,up:U,down:D,guard:G}=bits
-const press={jab:bits.jab,cross:bits.cross,hook:bits.hook,front:bits.front,high:bits.high,
-  body:D|bits.jab,upper:D|bits.hook,lowkick:D|bits.front,sweep:D|bits.high,special:bits.special,throw:G|bits.jab}
-const grounded=Object.keys(strikes).filter(id=>!strikes[id].air)
+const {left:L,right:R,up:U,down:D}=bits
 const heavy=grounded.filter(id=>strikes[id].fell)
-const ids=Array.from({length:12},(_,i)=>i+1)
-// What fighter 1 has left after one signature blow from full health.
-const left=(id,damage)=>100-Math.round(damage*traits[id].power*traits[1].tough)
+// What the second seat holds to guard: away from the first one, and low for what
+// comes low.
+const guardOf=id=>R|(strikes[id].level==='low'?D:0)
+// The second seat has held something for a while and stands at `gap` again, or with his
+// back to the wall. In the open whoever guards walks out of the reach of slow blows.
+function ready(a,b,gap,hold,cornered=false){
+  const s=duel(a,b,gap)
+  if(hold)advance(s,20,0,hold)
+  return place(s,gap,cornered?wall-gap/2:0)
+}
 
-function advance(s,n,a=0,b=0){
-  for(let i=0;i<n;i++)stepMatch(s,[a,b])
-  return s
-}
-function duel(a=1,b=1,gap=.86,options){
-  const s=createMatch(a,b,options)
-  advance(s,s.timer)
-  assert.equal(s.phase,'fight')
-  s.fighters[0].x=-gap/2
-  s.fighters[1].x=gap/2
-  return s
-}
-function once(s,mask,frames,other=0){
-  stepMatch(s,[mask,other])
-  return advance(s,frames-1,0,other)
-}
-const free=f=>!f.stun&&!f.leap&&['idle','walk','guard','squat'].includes(f.move)
-// Step until a condition holds. A rule that never triggers must fail loudly.
-function until(s,test,a=0,b=0,limit=240){
-  for(let i=0;i<limit;i++){
-    if(test(s))return i
-    stepMatch(s,[typeof a==='function'?a(s):a,typeof b==='function'?b(s):b])
-  }
-  assert.fail('condition not reached: '+test)
-}
-const events=(s,type)=>s.fx.filter(e=>e.tick===s.tick&&(!type||e.type===type))
+// Up to the last section nobody has any moves of his own. What is checked here holds
+// for all twelve, and no kit may change it.
+const theirs=ids.map(id=>kits[id])
+for(const kit of theirs)teach({...kit,moves:[]})
 
 assert.throws(()=>createMatch(13,2))
 
@@ -90,6 +79,19 @@ for(const id of ids){
   assert.ok(ahead/60*32/((me.frame-frame)/12)<1.2*physique(id).leg,'the feet of '+id+' slide')
 }
 
+// Six buttons, three heights. From light to heavy a blow comes later, takes longer
+// and hurts more.
+for(const row of [punches,kicks])for(const [where,name] of [['standing',id=>id],['crouching',id=>crouching[id]],['airborne',id=>airborne[id]]]){
+  const blows=row.map(name)
+  for(const [what,of] of [['first frame',id=>clips[id].active[0]],['length',id=>clips[id].frames],['damage',id=>strikes[id].damage]])
+    assert.ok(of(blows[0])<of(blows[1])&&of(blows[1])<of(blows[2]),`${where} ${blows}: ${what} ${blows.map(of)}`)
+}
+assert.equal(new Set([...grounded,...flying]).size,18)
+for(const id of grounded){
+  const s=duel(1,1,3)
+  stepMatch(s,[press[id],0])
+  assert.equal(s.fighters[0].move,id)
+}
 // Every strike touches a standing opponent up close, once, on a frame that the
 // motion viewer also marks as active. A sturdy guard loses nothing to it.
 for(const id of grounded){
@@ -105,16 +107,41 @@ for(const id of grounded){
   assert.equal(me.frame,frame)
   advance(s,clips[id].frames)
   assert.equal(foe.hp,hp)
-  const blocked=duel(1,2,.86)
-  once(blocked,press[id],clips[id].frames+8,G|(strikes[id].level==='low'?D:0))
-  assert.equal(blocked.fighters[1].hp,100,id+' guarded')
+  for(const b of ids){
+    const blocked=ready(1,b,.86,guardOf(id),true)
+    stepMatch(blocked,[press[id],guardOf(id)])
+    until(blocked,()=>events(blocked,'block').length,0,guardOf(id),30)
+    assert.equal(blocked.fighters[1].hp,100,id+' guarded by '+b)
+  }
+}
+// At arm's length it reaches a standing body of everybody, from the hand of
+// everybody.
+for(const a of ids)for(const b of ids){
+  const gap=gapOf({id:a},{id:b})+.10
+  for(const id of grounded){
+    const s=duel(a,b,gap)
+    stepMatch(s,[press[id],0])
+    until(s,()=>s.fighters[1].hp<100,0,0,clips[id].active[1]+1)
+  }
+}
+// So does every blow from a jump, for whoever chooses the right moment.
+for(const a of ids)for(const b of ids)for(const button in airborne){
+  const lands=[18,22,26,30].some(when=>{
+    const s=duel(a,b,1.7),[me,foe]=s.fighters
+    stepMatch(s,[U|R,0])
+    until(s,()=>me.leap===when,R)
+    stepMatch(s,[bits[button],0])
+    assert.equal(me.move,airborne[button])
+    until(s,()=>foe.hp<100||!me.leap)
+    return foe.hp<100
+  })
+  assert.ok(lands,`${airborne[button]} of ${a} never reaches ${b}`)
 }
 
 // Landing a blow is worth it, having it guarded is not. Quick strikes keep the
 // turn, big ones knock the victim down and are open to an answer on guard.
 function advantage(id,guarded,a=1,b=1){
-  const s=duel(a,b,.80),hold=guarded?G|(strikes[id].level==='low'?D:0):0
-  advance(s,24,0,hold)
+  const hold=guarded?guardOf(id):0,s=ready(a,b,.8,hold,guarded)
   stepMatch(s,[press[id],hold])
   until(s,()=>s.fighters[0].touch,0,hold)
   let me=0,foe=0
@@ -128,12 +155,11 @@ function advantage(id,guarded,a=1,b=1){
 for(const id of grounded){
   const hit=advantage(id,false),block=advantage(id,true)
   if(heavy.includes(id))assert.ok(hit>20,id+' should floor the victim')
-  else assert.ok(hit>=2&&hit<=6,id+' on hit '+hit)
+  else assert.ok(hit>=1&&hit<=6,id+' on hit '+hit)
   assert.ok(block<0,id+' on guard '+block)
   if(heavy.includes(id))assert.ok(block<=-9,id+' must be punishable, got '+block)
   else assert.ok(block>=-8,id+' too slow on guard '+block)
 }
-
 for(const id of ids)assert.equal(advantage('jab',true,1,1)-advantage('jab',true,1,id),traits[id].quick,'guard recovery of '+id)
 
 // Strings: a blow that touched flows into a stronger one, a whiff never does.
@@ -154,7 +180,12 @@ for(const a of ids){
   assert.equal(me.best,4)
   assert.equal(me.peak,loss)
   assert.ok(loss>20&&loss<40)
+  // Hands and feet mix, from light to heavy.
+  assert.equal(combo(['shin','cross','front','high'],a).hits,4,'mixed string for '+a)
+  assert.equal(combo(['toe','lowkick','sweep'],a).hits,3,'low string for '+a)
+  // Tapping one of the light buttons is a string of its own.
   assert.equal(combo(['jab','jab','jab'],a).hits,3,'tapping jab for '+a)
+  assert.equal(combo(['shin','shin','shin'],a).hits,3,'tapping shin for '+a)
 }
 {
   const {loss}=combo(['jab','cross','hook'])
@@ -162,8 +193,10 @@ for(const a of ids){
   assert.equal(loss,plain.reduce((x,y)=>x+y))
   const down=combo(['hook','jab'])
   assert.equal(down.hits,1,'a string never goes back to a weaker blow')
+  // Nor sideways to one of the same weight.
+  for(const pair of [['jab','shin'],['hook','front'],['high','upper']])assert.equal(combo(pair).hits,1,pair.join())
   // Drumming the whole string ahead of time works like playing it in rhythm.
-  for(const pace of [2,3,5])for(const route of [['jab','cross','hook'],['jab','jab','jab'],['body','lowkick','upper']]){
+  for(const pace of [2,3,5])for(const route of [['jab','cross','hook'],['jab','jab','jab'],['shin','shin','shin'],['body','dig','upper'],['body','lowkick','upper']]){
     const s=duel(1,1,.8)
     let hits=0
     for(let t=0;t<130;t++){
@@ -192,14 +225,14 @@ for(const a of ids){
 }
 // Nothing links after a full recovery, so no string can loop. The press comes a
 // little early, as it does from a hammering thumb, and leaves with the first tick.
-for(const a of ids)for(const first of grounded.filter(id=>!heavy.includes(id)))for(const next of ['jab','body']){
+for(const a of ids)for(const first of grounded.filter(id=>!heavy.includes(id)))for(const next of ['jab','shin','body','toe']){
   const s=duel(a,1,.80),[me,foe]=s.fighters
   stepMatch(s,[press[first],0])
   until(s,()=>foe.combo)
   until(s,()=>me.frame===clips[first].frames-2)
-  stepMatch(s,[press[next],G])
-  until(s,()=>me.move===next,0,G,4)
-  for(let t=0;t<14;t++){stepMatch(s,[0,G]);assert.ok(foe.combo<2,first+' links into '+next+' for '+a)}
+  stepMatch(s,[press[next],R])
+  until(s,()=>me.move===next,0,R,4)
+  for(let t=0;t<14;t++){stepMatch(s,[0,guardOf(next)]);assert.ok(foe.combo<2,first+' links into '+next+' for '+a)}
 }
 // Whoever guards from the first blow on gets out, whatever one or two buttons
 // the other one drums on, at any speed, standing or walking.
@@ -211,14 +244,15 @@ for(const a of ids)for(const first of grounded.filter(id=>!heavy.includes(id)))f
     let most=0
     for(let t=0;t<260;t++){
       const mask=(t%beat<2?drums[t%(2*beat)<beat?p:q]:0)|(walk?foe.x>me.x?R:L:0)
-      stepMatch(s,[mask,foe.combo||most?G:0])
+      stepMatch(s,[mask,foe.combo||most?away(s,1):0])
       most=Math.max(most,foe.combo)
     }
     assert.ok(most<=8,`${p} and ${q} every ${beat} ticks hold ${b} for ${most} blows of ${a}`)
   }
 }
 // A late ↓ still changes the next blow of a string, but never into a weaker one.
-for(const [first,second,late] of [['jab','hook','upper'],['cross','high','sweep'],['jab','front','lowkick'],['body','cross','cross'],['lowkick','front','front']]){
+for(const [first,second,late] of [['jab','hook','upper'],['cross','high','sweep'],['jab','front','lowkick'],['body','cross','dig'],['shin','cross','dig'],
+  ['cross','front','front'],['dig','front','front'],['lowkick','front','front']]){
   const s=duel(1,1,.8),[me]=s.fighters
   stepMatch(s,[press[first],0])
   until(s,()=>me.touch)
@@ -238,27 +272,26 @@ for(const [first,second,late] of [['jab','hook','upper'],['cross','high','sweep'
 // High, low, overhead and throw. Each answer beats something and loses to
 // something, so no way of standing still is safe.
 function meets(id,hold,a=1,b=1,gap=.86){
-  const s=duel(a,b,gap)
-  advance(s,24,0,hold)
+  const s=ready(a,b,gap,hold,true)
   once(s,press[id],clips[id].frames,hold)
   return 100-s.fighters[1].hp
 }
 for(const id of grounded){
   const level=strikes[id].level
   assert.equal(meets(id,D)>0,level!=='high',id+' against a crouch')
-  assert.equal(meets(id,G)>2,level==='low',id+' against a standing guard')
-  assert.ok(meets(id,G|D)<=1,id+' against a crouching guard')
+  assert.equal(meets(id,R)>0,level==='low',id+' against a standing guard')
+  assert.equal(meets(id,R|D),0,id+' against a crouching guard')
 }
-for(const guard of [G,G|D]){
-  for(const button of [bits.jab,bits.front]){
-    const s=duel(1,1,1.9)
-    advance(s,20,0,guard)
-    stepMatch(s,[U|R,guard])
-    until(s,()=>s.fighters[0].leap===26,R,guard)
-    stepMatch(s,[button,guard])
-    advance(s,60,0,guard)
-    assert.equal(s.fighters[1].hp<95,guard!==G,'air strike against '+guard)
-  }
+// All of what a jump brings comes from above.
+for(const button in airborne)for(const guard of [R,R|D]){
+  const s=ready(1,1,1.9,guard)
+  stepMatch(s,[U|R,guard])
+  until(s,()=>{s.fighters[1].x=s.fighters[0].dir?s.fighters[1].x:.95;return s.fighters[0].leap===24},R,guard)
+  s.fighters[1].x=s.fighters[0].x+1.05
+  stepMatch(s,[bits[button],guard])
+  assert.equal(s.fighters[0].move,airborne[button])
+  until(s,()=>events(s).some(e=>e.attacker===0&&/hit|block|just/.test(e.type)),0,guard,30)
+  assert.equal(s.fighters[1].hp<100,guard!==R,`${airborne[button]} against ${guard}`)
 }
 
 // Jumps clear the opponent. Both turn around and the match goes on mirrored.
@@ -280,15 +313,16 @@ for(const id of ids){
   once(s,bits.jab,20)
   assert.ok(foe.hp<100,'strikes work facing left')
 }
-// An uppercut in good time beats a jump kick, whoever jumps and whoever waits.
-for(const id of ids)for(const [a,b] of [[id,1],[1,id]]){
+// An uppercut in good time beats a jump strike, whoever jumps and whoever waits,
+// and whatever he brings along.
+for(const id of ids)for(const [a,b] of [[id,1],[1,id]])for(const button of id===1?Object.keys(airborne):['front','high']){
   const won=[24,27,30].filter(press=>{
     const s=duel(a,b,2.4),[me,foe]=s.fighters
     stepMatch(s,[U|R,0])
-    until(s,()=>me.hp<100||foe.hp<100||!me.leap,s=>me.leap<20?R:me.leap===20?bits.front:0,()=>me.leap===press?D|bits.hook:0)
+    until(s,()=>me.hp<100||foe.hp<100||!me.leap,s=>me.leap<20?R:me.leap===20?bits[button]:0,()=>me.leap===press?D|bits.hook:0)
     return me.hp<100&&foe.hp===100
   })
-  assert.ok(won.length>=2,'the uppercut of '+b+' against the jump of '+a+' wins only at '+won)
+  assert.ok(won.length>=2,`the uppercut of ${b} against the ${airborne[button]} of ${a} wins only at ${won}`)
 }
 // The same with the back to the wall. Nobody fits behind there, so the jump ends
 // in front.
@@ -334,7 +368,7 @@ for(const frame of [5,16]){
   Object.assign(foe,{move:'upper',frame:19,spent:true})
   until(s,()=>foe.hp<100,0,0,hop.last-34)
 }
-for(const id of ['airpunch','airkick'])assert.ok(strikes[id].block<strikes.jab.block)
+for(const id of flying)assert.ok(strikes[id].block<strikes.jab.block)
 // ↑ may come at any moment of another move. Held, it waits for the end of it,
 // and one press makes one jump. Let go of long before, it is forgotten.
 for(const mask of Object.values(press))for(const at of [6,14]){
@@ -391,7 +425,7 @@ for(const mask of Object.values(press))for(const at of [6,14]){
   }
   assert.equal(landing(4)-landing(2.1),3)
 }
-// Fighter 7 jumps highest.
+// Whoever is said to jump higher does.
 {
   const peak=id=>{
     const s=duel(id,1,3),[me]=s.fighters
@@ -400,24 +434,25 @@ for(const mask of Object.values(press))for(const at of [6,14]){
     until(s,()=>{top=Math.max(top,me.lift);return free(me)})
     return top
   }
-  assert.ok(peak(1)>1.4&&peak(7)>peak(1)*1.1)
+  const ordinary=ids.find(id=>traits[id].leap===1),highest=ids.reduce((a,b)=>traits[b].leap>traits[a].leap?b:a)
+  assert.ok(peak(ordinary)>1.4&&peak(highest)>peak(ordinary)*1.1)
 }
 // No press gets lost, whenever it comes during a jump.
-for(let t=1;t<hop.end;t++){
+for(const button of ['jab','high'])for(let t=1;t<hop.end;t++){
   const s=duel(1,1,3),[me]=s.fighters
   stepMatch(s,[U,0])
   until(s,()=>me.leap===t)
   const {serial}=me
-  stepMatch(s,[bits.jab,0])
+  stepMatch(s,[bits[button],0])
   until(s,()=>me.serial>serial,0,0,hop.end-hop.last+9)
-  assert.equal(me.move,t<hop.last-7?'airpunch':'jab','a press on tick '+t+' of the jump')
+  assert.equal(me.move,t<hop.last-7?airborne[button]:button,'a press on tick '+t+' of the jump')
 }
 // Thumb and finger rarely land together. Up and a button within three ticks
 // are a jump with a strike, whichever comes first. Later than that they are not.
-for(const [button,air] of [[bits.jab,'airpunch'],[bits.hook,'airpunch'],[bits.front,'airkick'],[bits.high,'airkick']])for(let gap=-3;gap<=3;gap++){
+for(const button in airborne)for(let gap=-3;gap<=3;gap++){
   const s=duel(1,1,3),[me]=s.fighters
-  for(let t=0;t<9;t++)stepMatch(s,[(t>=Math.max(0,-gap)?U|R:0)|(t>=Math.max(0,gap)&&t<Math.max(0,gap)+3?button:0),0])
-  until(s,()=>me.move===air,0,0,6)
+  for(let t=0;t<9;t++)stepMatch(s,[(t>=Math.max(0,-gap)?U|R:0)|(t>=Math.max(0,gap)&&t<Math.max(0,gap)+3?bits[button]:0),0])
+  until(s,()=>me.move===airborne[button],0,0,6)
   assert.ok(me.leap>0&&me.dir===1)
 }
 {
@@ -430,17 +465,17 @@ for(const [button,air] of [[bits.jab,'airpunch'],[bits.hook,'airpunch'],[bits.fr
   assert.equal(low.fighters[0].move,'upper','an uppercut is no jump')
 }
 // The same for ↓ and a button.
-for(const [button,move] of [[bits.jab,'body'],[bits.hook,'upper'],[bits.front,'lowkick'],[bits.high,'sweep']])for(const gap of [0,1,2,3,5]){
+for(const button in crouching)for(const gap of [0,1,2,3,5]){
   const s=duel(1,1,3),[me]=s.fighters
-  for(let t=0;t<8;t++)stepMatch(s,[(t<2?button:0)|(t>=gap?D:0),0])
-  assert.equal(me.move===move,gap<=3,move+' with ↓ '+gap+' ticks late is '+me.move)
+  for(let t=0;t<8;t++)stepMatch(s,[(t<2?bits[button]:0)|(t>=gap?D:0),0])
+  assert.equal(me.move===crouching[button],gap<=3,crouching[button]+' with ↓ '+gap+' ticks late is '+me.move)
 }
 // A strike thrown on the way up stays out and lands on the way down.
-for(const button of [bits.jab,bits.front]){
-  const s=duel(1,1,2.1),[me,foe]=s.fighters
+for(const button in airborne){
+  const s=duel(1,1,2.4),[me,foe]=s.fighters
   stepMatch(s,[U|R,0])
   until(s,()=>me.leap===12)
-  stepMatch(s,[button,0])
+  stepMatch(s,[bits[button],0])
   until(s,()=>foe.hp<100,0,0,hop.last-hop.first)
   assert.ok(me.leap>25&&me.leap<hop.last)
   let landings=0
@@ -464,16 +499,26 @@ for(const button of [bits.jab,bits.front]){
 // can be answered in time.
 for(const [a,b] of [[1,1],[7,2],[11,9],[2,11],[3,12]]){
   for(const back of [false,true]){
-    const s=duel(a,b,.8),[me,foe]=s.fighters
-    advance(s,10,0,G)
-    stepMatch(s,[press.throw,G])
-    until(s,()=>me.move==='toss',back?L:0,G)
+    const s=ready(a,b,.8,R),[me,foe]=s.fighters
+    stepMatch(s,[press.throw,R])
+    until(s,()=>me.move==='toss',back?L:0,R)
     assert.equal(foe.move,'held')
     until(s,()=>foe.move==='down',0,0)
     assert.ok(foe.hp<=Math.round(100-10*traits[b].tough)&&foe.hp>70)
     assert.equal(me.x<foe.x,!back,'side after '+(back?'back':'forward')+' throw '+a+' '+b)
     until(s,()=>free(foe)&&free(me))
     assert.equal(me.face,back?-1:1)
+  }
+}
+// The guard is a step back as long as nothing threatens, but nobody walks out of
+// hands that already reach for him, high or low. From further away he may.
+for(const a of ids)for(const b of ids)for(const hold of [R,R|D]){
+  const range=grabRange({id:a},{id:b})
+  for(const [gap,caught] of [[range-.05,true],[range+.05,false]]){
+    const s=ready(a,b,gap,hold)
+    stepMatch(s,[press.throw,hold])
+    until(s,()=>s.fighters[0].move!=='throw'||s.fighters[0].frame>8,0,hold)
+    assert.equal(s.fighters[1].move==='held',caught,`${a} reaches for ${b} at ${gap}`)
   }
 }
 {
@@ -484,31 +529,54 @@ for(const [a,b] of [[1,1],[7,2],[11,9],[2,11],[3,12]]){
   until(s,()=>s.fighters[1].move!=='held')
   assert.ok(events(s,'tech').length)
   assert.deepEqual(s.fighters.map(f=>f.hp),[100,100])
-  const far=duel(1,1,grabRange({id:1},{id:1})+.05)
-  once(far,press.throw,40)
-  assert.equal(far.fighters[1].hp,100)
   for(const a of ids)for(const b of ids)assert.ok(grabRange({id:a},{id:b})<1.35,a+' holds '+b+' from too far')
-  for(const id of ids)if(id!==11)assert.ok(traits[11].clutch>traits[id].clutch&&traits[11].wrench>traits[id].wrench)
   const jumped=duel(1,1,.8)
   advance(jumped,9,0,U)
   once(jumped,press.throw,40)
   assert.equal(jumped.fighters[1].hp,100)
-  // Nor does it reach a signature move that has left the floor.
-  for(let frame=1;frame<45;frame++){
-    const s=duel(1,7,.8),[me,foe]=s.fighters
-    Object.assign(foe,{move:'special',frame,spent:true})
-    Object.assign(me,{move:'throw',frame:4})
-    stepMatch(s,[0,0])
-    const [up,down]=skills[7].hop
-    assert.equal(foe.move==='held',frame+1<up||frame+1>down,'a throw on frame '+(frame+1)+' of the hop')
-  }
+  // Nor does it reach somebody whose own move has taken him off the floor.
+  taught([{id:'leap',command:'236',buttons:'punch',frames:44,leap:[[8,.05,.01,.0046]],land:36}],()=>{
+    const seen=new Set()
+    for(let frame=1;frame<40;frame++){
+      const s=duel(1,7,.8),[me,foe]=s.fighters
+      Object.assign(foe,{move:'special',skill:'leap',frame:1})
+      until(s,()=>foe.frame===frame)
+      Object.assign(me,{move:'throw',frame:4,x:foe.x-.8})
+      stepMatch(s,[0,0])
+      assert.equal(foe.move!=='held',aloft(foe),'a throw on frame '+frame+' of a leap')
+      seen.add(foe.move)
+    }
+    assert.equal(seen.size,2)
+  },7)
   const both=duel(1,1,.8)
   advance(both,8,press.throw,press.throw)
   assert.ok(both.fx.some(e=>e.type==='tech'))
-  // Two thumbs rarely land on the same tick.
-  const thumbs=duel(1,1,.8)
-  stepMatch(thumbs,[bits.jab,0]);stepMatch(thumbs,[bits.jab|G,0])
-  assert.equal(thumbs.fighters[0].move,'throw')
+  assert.deepEqual(both.fighters.map(f=>f.move),['back','back'])
+  // Both light buttons are a throw as well. Two thumbs rarely land on the same tick.
+  for(const [first,second] of [[bits.jab,bits.shin],[bits.shin,bits.jab]])for(const late of [0,1,2,3,4]){
+    const thumbs=duel(1,1,.8)
+    if(late)advance(thumbs,late,first)
+    stepMatch(thumbs,[first|second,0])
+    assert.equal(thumbs.fighters[0].move==='throw',late<=3,'second thumb '+late+' ticks late')
+    // A button that is still down from the blow before is no thumb at all.
+    const held=duel(1,1,3),[me]=held.fighters
+    advance(held,2,first)
+    until(held,()=>free(me),first)
+    advance(held,late,first)
+    advance(held,3,first|second)
+    assert.equal(press[me.move],second)
+  }
+  // Whoever reaches back within three tenths of a second gets free, and nobody is too
+  // quick for it.
+  for(let late=1;late<=22;late++){
+    const s=duel(1,1,.8)
+    let out=''
+    for(let t=0;t<40&&!out;t++){
+      stepMatch(s,[t<3?press.throw:0,t>=late&&t<late+3?press.throw:0])
+      out=events(s,'tech').length?'tech':s.fighters[1].hp<100?'thrown':''
+    }
+    assert.equal(out,late<=18?'tech':'thrown','the other one reaches '+late+' ticks later')
+  }
   // The escape has to come early.
   const slow=duel(1,1,.8)
   stepMatch(slow,[press.throw,0])
@@ -527,12 +595,11 @@ for(const [a,b] of [[1,1],[7,2],[11,9],[2,11],[3,12]]){
     assert.notEqual(foe.move,'held')
   }
   // Guard stun protects from an immediate throw, so a string is not a trap.
-  const stunned=duel(1,1,.8)
-  advance(stunned,20,0,G)
-  stepMatch(stunned,[bits.jab,G])
-  until(stunned,()=>stunned.fighters[1].stun,0,G)
+  const stunned=ready(1,1,.8,R)
+  stepMatch(stunned,[bits.jab,R])
+  until(stunned,()=>stunned.fighters[1].stun,0,R)
   stunned.fighters[0].move='throw';stunned.fighters[0].frame=4
-  advance(stunned,stunned.stop+4,0,G)
+  advance(stunned,stunned.stop+4,0,R)
   assert.notEqual(stunned.fighters[1].move,'held')
 }
 
@@ -564,6 +631,12 @@ function doubleTap(s,side){
   advance(rush,8)
   stepMatch(rush,[bits.jab,0])
   assert.equal(rush.fighters[0].move,'jab','a dash flows into a strike')
+  // Whoever holds back in the middle of a rush is not carried on into a fist.
+  const brake=duel(1,1,2.2)
+  doubleTap(brake,R)
+  advance(brake,8)
+  stepMatch(brake,[L,0])
+  assert.notEqual(brake.fighters[0].move,'dash')
 }
 
 // Knockdown: launched, floored, back on the feet. Never struck while down.
@@ -579,8 +652,18 @@ function doubleTap(s,side){
   assert.ok(time>=rest.down+rest.rise-1)
   assert.equal(foe.hp,hp)
   assert.equal(foe.lift,0)
-  const juggle=combo(['hook','upper','special'],5)
-  assert.ok(juggle.hits===3&&juggle.loss>25)
+  // What launches is a good place for a move of his own. He still lands.
+  taught([{id:'lift',command:'623',buttons:'punch',frames:40,hits:[{at:6,to:14,box:[0,1.6,0,2.4],damage:12,fell:[.05,.03]}]}],()=>{
+    const s=duel(5,1,.84),[me,foe]=s.fighters
+    stepMatch(s,[bits.hook,0])
+    until(s,()=>me.touch&&!s.stop)
+    stepMatch(s,[press.upper,0])
+    until(s,()=>me.move==='upper'&&me.touch)
+    perform(s,0,'lift')
+    const [last]=record(s,'hit',()=>foe.move==='down')
+    assert.ok(last.combo===3&&last.skill==='lift')
+    assert.ok(foe.loss>25)
+  },5)
   // Struck in the air means falling, and every further launch is a lower one.
   const caught=duel(1,1,.9)
   stepMatch(caught,[0,U])
@@ -591,7 +674,7 @@ function doubleTap(s,side){
   const rises=[0,1].map(used=>{
     const s=duel(1,1,.8),[me,foe]=s.fighters
     if(used)Object.assign(foe,{move:'air',lift:.4,rise:.01,combo:1})
-    Object.assign(me,{move:'upper',frame:clips.upper.active[0]-1})
+    Object.assign(me,{move:'upper',frame:clips.upper.active[0]-1,serial:1})
     until(s,()=>foe.hp<100,0,0,8)
     return foe.rise
   })
@@ -605,7 +688,7 @@ function doubleTap(s,side){
   }
 }
 
-// Counter, just guard, armour and parry.
+// Counter, punish, trade and just guard.
 {
   const s=duel(1,1,.8)
   stepMatch(s,[0,bits.high])
@@ -631,56 +714,19 @@ function doubleTap(s,side){
   stepMatch(trade,[bits.jab,bits.jab])
   advance(trade,5)
   assert.deepEqual(trade.fighters.map(f=>f.hp),[94,94])
-  for(const [id,window] of [[1,6],[10,9]]){
+  // Whoever presses the way back early enough to be sure just holds a guard.
+  for(const id of ids){
+    const window=traits[id].just
     for(const late of [window-1,window+3]){
-      const g=duel(1,id,.8)
+      const g=place(duel(1,id,.8),.8,wall-.4)
       const first=clips.hook.active[0]
       stepMatch(g,[bits.hook,0])
       advance(g,first-2-late)
-      until(g,()=>g.fx.some(e=>['just','block'].includes(e.type)),0,G)
+      until(g,()=>g.fx.some(e=>['just','block'].includes(e.type)),0,R)
       assert.equal(g.fx.at(-1).type,late<window?'just':'block','fighter '+id+' guard '+late)
       if(late<window)assert.equal(g.fighters[1].stun,5)
     }
   }
-  // Tapping the guard over and over is no way to a just guard.
-  const outcome=new Set()
-  for(let late=0;late<8;late++){
-    const drum=duel(1,1,.8)
-    for(let t=0;t<48;t++){
-      stepMatch(drum,[t===24+late?bits.jab:0,t%8<4?G:0])
-      events(drum).forEach(e=>outcome.add(e.type))
-    }
-  }
-  assert.ok(outcome.has('block')&&!outcome.has('just'))
-  const armour=duel(2,1,1.0)
-  stepMatch(armour,[bits.special,bits.jab])
-  until(armour,()=>armour.fx.some(e=>e.type==='armor'))
-  assert.equal(armour.fighters[0].move,'special')
-  until(armour,()=>armour.fighters[1].hp<100)
-  const parry=duel(10,1)
-  once(parry,bits.special,34,bits.jab)
-  assert.ok(parry.fx.some(e=>e.type==='parry')||parry.fighters[0].parry)
-  assert.equal(parry.fighters[0].hp,100)
-  assert.equal(parry.fighters[1].hp,left(10,skills[10].parry[2]))
-  const swept=duel(10,1,.9)
-  stepMatch(swept,[bits.special,press.lowkick])
-  until(swept,()=>swept.fighters[0].hp<100,0,0,20)
-  // Both protections end. Whoever waits them out strikes a body at rest.
-  for(const [id,last] of [[2,skills[2].armor[1]],[10,skills[10].parry[1]]]){
-    assert.ok(last<skills[id].pulses[0][0]+4)
-    const open=duel(id,1,5)
-    stepMatch(open,[bits.special,0])
-    until(open,()=>open.fighters[0].frame===Math.max(last,skills[id].pulses[0][0]+4))
-    open.fighters[1].x=open.fighters[0].x+.9
-    stepMatch(open,[0,bits.jab])
-    until(open,()=>open.fighters[0].move==='hurt',0,0,12)
-  }
-  // Guarding costs a little health against signature moves, never the last of it.
-  const thin=duel(12,1,.9)
-  thin.fighters[1].hp=1
-  once(thin,bits.special,60,G)
-  assert.equal(thin.fighters[1].hp,1)
-  assert.equal(thin.phase,'fight')
 }
 
 // Aim follows the opponent's height, and nobody is too close to be struck. Try
@@ -696,12 +742,12 @@ for(const i of ids)for(const j of ids){
 }
 
 // Everybody sways while standing. Whether a blow lands depends on the distance
-// and never on the moment, and the jab button alone carries three blows home.
+// and never on the moment, and one light button alone carries three blows home.
 for(const a of ids)for(const b of ids){
   for(const gap of [.7,1.1,1.5]){
     const s=duel(a,b,gap,{drill:true}),seen={}
     for(let moment=0;moment<6;moment++){
-      for(const move of ['jab','cross','hook','front','high']){
+      for(const move of [...punches,...kicks]){
         const c=JSON.parse(JSON.stringify(s))
         once(c,press[move],clips[move].active[1]+1)
         ;(seen[move]||=[]).push(c.fighters[1].move!=='idle')
@@ -711,13 +757,13 @@ for(const a of ids)for(const b of ids){
     for(const move in seen)assert.equal(new Set(seen[move]).size,1,`${a} ${move} ${b} at ${gap}: ${seen[move]}`)
     if(gap===.7)assert.ok(Object.values(seen).every(list=>list[0]),`${a} misses ${b} close by`)
   }
-  for(const gap of [.62,.9]){
+  for(const gap of [.62,.9])for(const [button,string] of [['jab',punches],['shin',kicks]]){
     const s=duel(a,b,gap,{drill:true}),blows=new Set()
-    for(let i=0;i<60;i++){
-      stepMatch(s,[i%6<3?bits.jab:0,0])
+    for(let i=0;i<90;i++){
+      stepMatch(s,[i%6<3?bits[button]:0,0])
       for(const e of events(s,'hit'))blows.add(e.move)
     }
-    assert.deepEqual([...blows].slice(0,3),['jab','cross','hook'],`${a} strings ${b} at ${gap}`)
+    assert.deepEqual([...blows].slice(0,3),string,`${a} strings ${b} at ${gap}`)
   }
 }
 
@@ -738,16 +784,6 @@ for(const a of ids)for(const b of ids){
     }
     assert.ok(hit,id+' never connects')
   }
-  for(const id of ids){
-    const s=duel(id,1,.9)
-    for(let t=0;t<60;t++){
-      stepMatch(s,[bits.special,0])
-      const hit=events(s,'hit')[0],pulse=hit&&skills[id].pulses.findLast(([first])=>s.fighters[0].frame>=first)
-      if(!hit||typeof pulse[3]!=='string')continue
-      const limb=rig(combatPose(...s.fighters),pulse[3],{character:id})
-      assert.ok(Math.abs(hit.y-limb.y-s.fighters[0].lift)<.15,'signature '+id+' sparks away from the limb')
-    }
-  }
 }
 // A short fighter's jab lands in the belly of a tall one, and it shows there.
 for(const [a,b,part] of [[1,1,0],[7,11,3],[11,7,0]]){
@@ -759,28 +795,23 @@ for(const [a,b,part] of [[1,1,0],[7,11,3],[11,7,0]]){
 // Every blow moves its victim by what the table says, and a guard gives more
 // ground than a hit. One metre keeps the bodies themselves apart.
 {
-  const slide=(id,hold)=>{
-    const s=duel(1,1,1),foe=s.fighters[1]
-    advance(s,20,0,hold)
-    const x=foe.x
+  const slide=(id,hold,a=1,b=1,gap=1)=>{
+    const s=ready(a,b,gap,hold),[me,foe]=s.fighters
     stepMatch(s,[press[id],hold])
-    advance(s,60,0,hold)
+    // Whoever guards may be on his way out of reach. Here the blow finds him.
+    until(s,()=>{foe.x=gap/2;return me.frame>=clips[id].active[0]-2},0,hold)
+    until(s,()=>me.touch,0,hold)
+    const x=foe.x
+    advance(s,60)
     return foe.x-x
   }
   for(const id of grounded)if(!heavy.includes(id)){
-    const hit=slide(id,0),guarded=slide(id,G|(strikes[id].level==='low'?D:0))
+    const hit=slide(id,0),guarded=slide(id,guardOf(id))
     assert.ok(Math.abs(hit/strikes[id].push/4.3-1)<.12,id+' slides the victim by '+hit)
     assert.ok(Math.abs(guarded/strikes[id].shove/4.3-1)<.12,id+' slides a guard by '+guarded)
     assert.ok(guarded>hit)
   }
-  const held=(id,by=1)=>{
-    const s=duel(by,id,.9),foe=s.fighters[1]
-    advance(s,20,0,G)
-    const x=foe.x
-    stepMatch(s,[bits.front,G])
-    advance(s,60,0,G)
-    return foe.x-x
-  }
+  const held=(id,by=1)=>slide('front',R,by,id,.9)
   for(const id of ids){
     assert.ok(Math.abs(held(id)/held(1)-traits[id].brace)<.12,'footing of '+id)
     assert.ok(Math.abs(held(1,id)/held(1)-traits[id].reel)<.15,'weight behind the blows of '+id)
@@ -800,15 +831,19 @@ for(const [a,b,part] of [[1,1,0],[7,11,3],[11,7,0]]){
   const s=createMatch(3,8),serial=[0,0]
   for(let i=0,seed=7;i<4000&&s.phase!=='over';i++){
     seed=seed*48271%2147483647
-    const masks=[i%9<5?seed%2048:0,i%7<4?(seed>>9)%2048:0],tick=s.tick
+    const masks=[i%9<5?seed&everything:0,i%7<4?(seed>>9)&everything:0],tick=s.tick
     stepMatch(s,masks)
     assert.equal(s.tick,tick+1)
     assert.deepEqual(s.fighters.map(f=>f.last),masks)
     s.fighters.forEach((f,n)=>{assert.ok(f.serial>=serial[n]);serial[n]=f.serial})
   }
+  // Nobody can press a button that does not exist.
+  const odd=duel(1,1,3)
+  stepMatch(odd,[everything+1|bits.jab,1<<20])
+  assert.deepEqual(odd.fighters.map(f=>[f.last,f.move]),[[bits.jab,'jab'],[0,'idle']])
   // Whoever holds a button before the signal acts on the first tick, in the
   // first round and in every other.
-  for(const [button,move] of [[bits.special,'special'],[bits.jab,'jab'],[U,'jump']]){
+  for(const [button,move] of [[bits.high,'high'],[bits.jab,'jab'],[bits.throw,'throw'],[U,'jump']]){
     const early=createMatch(1,2)
     until(early,()=>early.phase==='fight',button)
     stepMatch(early,[button,0])
@@ -834,169 +869,32 @@ for(const [a,b,part] of [[1,1,0],[7,11,3],[11,7,0]]){
   assert.equal(actions(s=>doubleTap(s,L)),1)
 }
 
-// Signature moves: pulses, reach, guard rules and the cooldown.
-for(const id of ids){
-  const s=duel(id,1,.90),pulses=skills[id].pulses.length
-  let hits=0,lift=0
-  for(let i=0;i<110;i++){
-    stepMatch(s,[bits.special,0])
-    hits+=events(s,'hit').filter(e=>e.skill===id).length
-    lift=Math.max(lift,s.fighters[1].lift)
-  }
-  assert.equal(hits,pulses,'signature '+id)
-  assert.equal(s.fighters[0].cooldown,cooldownFrames-109)
-  // The parry stance hits hard only as an answer. Everyone else always does.
-  assert.ok(s.fighters[1].hp<=(skills[id].parry?88:85))
-  if(id===11){
-    assert.ok(lift>.8)
-    assert.ok(s.fighters[0].x>s.fighters[1].x,'the coil swaps sides')
-  }
-  for(const hold of [G,G|D]){
-    const level=skills[id].level,g=duel(id,1,.9)
-    advance(g,20,0,hold)
-    once(g,bits.special,70,hold)
-    const safe=!skills[id].throws&&(hold===G?level!=='low':level!=='over')
-    assert.equal(g.fighters[1].hp>=96,safe,'signature '+id+' against guard '+hold)
-  }
-}
-{
-  // Held, the charge becomes a beam. Let go early, it is a short quick palm.
-  const beam=duel(8,1,3)
-  advance(beam,40,bits.special)
-  assert.equal(beam.fighters[1].hp,left(8,skills[8].pulses[0][1]))
-  const dodge=duel(8,1,3)
-  advance(dodge,40,bits.special,U)
-  assert.equal(dodge.fighters[1].hp,100)
-  const palm=duel(8,1,.9),far=duel(8,1,2)
-  const early=(stepMatch(palm,[bits.special,0]),until(palm,()=>palm.fighters[1].hp<100))
-  assert.ok(early<20)
-  assert.equal(palm.fighters[1].hp,left(8,skills[8].quick.damage))
-  once(far,bits.special,40)
-  assert.equal(far.fighters[1].hp,100)
-  const tip=duel(4,1,2.0),near=duel(4,1,.9)
-  once(tip,bits.special,40);once(near,bits.special,40)
-  assert.ok(tip.fighters[1].hp<near.fighters[1].hp)
-  // A hit with the tip leaves the victim up long enough for a roundhouse.
-  const chain=(gap)=>{
-    const s=duel(4,1,gap),[me,foe]=s.fighters
-    let most=0
-    stepMatch(s,[bits.special,0])
-    for(let t=0;t<110;t++){
-      stepMatch(s,[me.touch&&!s.stop&&t%4===0?bits.high:0,0])
-      most=Math.max(most,foe.combo)
-    }
-    return most
-  }
-  assert.equal(chain(2.0),2)
-  assert.equal(chain(.9),1)
-  const dull=duel(4,1,.9)
-  stepMatch(dull,[bits.special,0])
-  until(dull,()=>dull.fighters[0].touch)
-  for(let t=0;t<20;t++){
-    stepMatch(dull,[t%4?0:bits.high,0])
-    assert.equal(dull.fighters[0].move,'special','no follow-up without the tip')
-  }
-  // Most signature moves start from beyond the reach of a jab, and whoever
-  // presses in against one is not too close for it.
-  for(const id of [1,2,3,4,5,6,7,8,12]){
-    const s=duel(id,1,1.5)
-    advance(s,60,bits.special)
-    assert.ok(s.fighters[1].hp<100,'signature '+id+' from afar')
-  }
-  // A jump clears the ones that stay low or close, not those that rise.
-  for(const id of ids){
-    const s=duel(id,1,1),[me,foe]=s.fighters,first=skills[id].pulses[0][0]
-    stepMatch(s,[bits.special,0])
-    until(s,()=>me.frame===Math.max(1,first-21),bits.special)
-    stepMatch(s,[bits.special,U])
-    until(s,()=>me.frame===first+4||foe.hp<100,bits.special)
-    assert.equal(foe.hp<100,[1,3,4,5,7,10].includes(id),'jump against signature '+id)
-  }
-  const behind=duel(8,1,2)
-  advance(behind,12,bits.special)
-  behind.fighters[1].x=behind.fighters[0].x-1
-  advance(behind,40,bits.special)
-  assert.equal(behind.fighters[1].hp,100,'signature moves strike forward')
-  // The coil closes at the very moment the victim's kick lands. Both let go.
-  const trade=duel(11,1,1)
-  stepMatch(trade,[bits.special,0])
-  until(trade,()=>trade.fighters[0].frame===skills[11].pulses[0][0]-1)
-  Object.assign(trade.fighters[1],{move:'front',frame:clips.front.active[0]-1})
-  stepMatch(trade,[0,0])
-  assert.ok(trade.fighters.every(f=>f.hp<100))
-  until(trade,()=>trade.fighters.every(free))
-  // Two coils on the same tick treat both seats alike.
-  const coils=duel(11,11,.8)
-  stepMatch(coils,[bits.special,bits.special])
-  until(coils,()=>coils.fighters[0].hp<100)
-  const [one,other]=coils.fighters.map(f=>[f.move,f.hp,f.stun])
-  assert.deepEqual(one,other)
-  assert.equal(one[0],'hurt')
-  for(const id of ids)if(!skills[id].parry){
-    const s=duel(id,5,.8)
-    advance(s,60,bits.special,L)
-    assert.ok(s.fighters[1].hp<100,'signature '+id+' at close quarters')
-  }
-}
-{
-  // Holding the button puts the last kick of the encore off the beat.
-  const beat=hold=>{
-    const s=duel(3,2,.9)
-    stepMatch(s,[bits.special,G])
-    let n=0
-    until(s,()=>{n+=events(s).filter(e=>['block','just'].includes(e.type)).length;return n===3},hold?bits.special:0,G)
-    return s.tick
-  }
-  assert.equal(beat(true)-beat(false),skills[3].delay[1])
-  // Guarded, the rush may push the opponent away with a front kick.
-  const push=duel(1,2,.86)
-  stepMatch(push,[bits.special,G])
-  until(push,()=>push.fighters[0].touch,0,G)
-  stepMatch(push,[bits.front,G])
-  until(push,()=>push.fighters[0].move==='front',0,G,20)
-  // The mushroom springs off the floor a second time.
-  const bounce=duel(7,1,2.6)
-  stepMatch(bounce,[bits.special,0])
-  until(bounce,()=>bounce.fighters[0].frame===skills[7].then.jump[0]-1)
-  stepMatch(bounce,[U,0])
-  until(bounce,()=>bounce.fighters[0].move==='jump',0,0,6)
-  // Sinking under a high strike, then grabbing out of the crouch.
-  const sigh=duel(9,1,.8)
-  stepMatch(sigh,[bits.special,0])
-  advance(sigh,2)
-  stepMatch(sigh,[0,bits.jab])
-  until(sigh,()=>sigh.fighters[0].frame===14)
-  assert.equal(sigh.fighters[0].hp,100)
-  stepMatch(sigh,[press.throw,0])
-  until(sigh,()=>sigh.fighters[1].move==='held',0,0,20)
-}
-
-// Keep feet planted as each guard lowers.
+// Feet stay planted while a guard goes down and comes up again.
 for(const id of ids){
   const s=duel(8,id,1.6),d=s.fighters[1]
-  advance(s,12,0,G)
-  for(let i=1;i<=6;i++){stepMatch(s,[0,G|D]);assert.equal(d.low,i)}
+  Object.assign(d,{move:'guard',stun:60})
+  for(let i=1;i<=6;i++){stepMatch(s,[0,R|D]);assert.equal(d.low,i)}
+  assert.equal(d.move,'guard')
   const standing=combatPose({...d,low:0}),ducking=combatPose(d)
   assert.ok(standing.hip[1]>ducking.hip[1])
   for(const side of ['left','right']){
     assert.deepEqual(standing[side+'Foot'],ducking[side+'Foot'])
     assert.ok(standing[side+'Hand'][1]>ducking[side+'Hand'][1])
   }
-  advance(s,27,bits.special,G)
+  advance(s,6,0,R)
   assert.equal(d.low,0)
-  assert.equal(d.hp,traits[id].chip?99:100)
 }
 
 // The wall sends the slide back to the attacker.
 {
-  const s=duel(1,1,.8),[me,foe]=s.fighters
+  const s=ready(1,1,.8,R),[me,foe]=s.fighters
   foe.x=wall;me.x=wall-.8
-  advance(s,20,0,G)
+  advance(s,4,0,R)
   const x=me.x
-  stepMatch(s,[bits.front,G])
-  until(s,()=>foe.stun,0,G)
+  stepMatch(s,[bits.front,R])
+  until(s,()=>foe.stun,0,R)
   const near=me.x
-  advance(s,30,0,G)
+  advance(s,30,0,R)
   assert.equal(foe.x,wall)
   assert.ok(near>=x&&me.x<near-.15)
 }
@@ -1030,22 +928,26 @@ for(const id of ids){
   until(s,()=>s.phase==='over',0,0,400)
   assert.equal(s.winner,1)
 }
-// A throw counts if it took hold in time. The verdict waits for it, and nobody
-// loses health after the verdict.
-for(const [a,button] of [[1,press.throw],[11,bits.special]])for(const [hp,winner] of [[5,0],[60,1]]){
-  const s=duel(a,2,.7),[me,foe]=s.fighters
-  me.hp=4;foe.hp=hp
-  stepMatch(s,[button,0])
-  until(s,()=>foe.move==='held')
-  s.remaining=3
-  until(s,()=>!s.time)
-  assert.equal(foe.move,'held')
-  until(s,()=>{assert.equal(s.time,0);return s.phase==='round'},0,0,60)
-  assert.ok(foe.hp<hp,'the throw of '+a+' was worth nothing')
-  assert.equal(s.winner,winner)
-  const left=s.fighters.map(f=>f.hp)
-  until(s,()=>s.phase!=='round'||assert.deepEqual(s.fighters.map(f=>f.hp),left),0,0,300)
-}
+// A throw counts if it took hold in time, the common one as well as one of somebody's
+// own. The verdict waits for it, and nobody loses health after the verdict.
+taught([{id:'coil',command:'360',buttons:'punch',frames:40,grab:{from:5,to:8,reach:.4,go:'squeeze'}},
+  {id:'squeeze',part:'coil',frames:44,carry:{path:[[1,1,0,0],[30,1,.4,0]]},hits:[{at:14,held:true,damage:6},{at:30,held:true,damage:9,fell:[.04,.05]}]}],()=>{
+  for(const own of [false,true])for(const [hp,winner] of [[5,0],[60,1]]){
+    const s=duel(11,2,.7),[me,foe]=s.fighters
+    me.hp=4;foe.hp=hp
+    if(own)Object.assign(me,{move:'special',skill:'coil',frame:1})
+    else stepMatch(s,[press.throw,0])
+    until(s,()=>foe.move==='held')
+    s.remaining=3
+    until(s,()=>!s.time)
+    assert.equal(foe.move,'held')
+    until(s,()=>{assert.equal(s.time,0);return s.phase==='round'},0,0,60)
+    assert.ok(foe.hp<hp,'the throw was worth nothing')
+    assert.equal(s.winner,winner)
+    const left=s.fighters.map(f=>f.hp)
+    until(s,()=>s.phase!=='round'||assert.deepEqual(s.fighters.map(f=>f.hp),left),0,0,300)
+  }
+},11)
 {
   const s=duel(1,1,.7),[,foe]=s.fighters
   foe.hp=90
@@ -1100,24 +1002,31 @@ for(const [a,button] of [[1,press.throw],[11,bits.special]])for(const [hp,winner
   assert.equal(s.time,60)
 }
 
-// Browser prediction and authoritative server can start on either side of a
-// JSON snapshot, including buffered input, hitstop, throws and CPU decisions.
-for(const level of [0,1,2])for(const [a,b] of [[5,8],[11,2],[7,10]]){
-  const s=createMatch(a,b),clone=JSON.parse(JSON.stringify(s))
-  let damage=false
-  for(let i=0;i<2500&&s.phase!=='over';i++){
-    const script=[R,bits.cross,U|R,bits.high,press.throw,bits.special,D|bits.hook][Math.floor(i/30)%7]
-    const input=i%30<4||script===R?script:0
-    stepMatch(s,[input,cpuInput(s,level,1,{seed:a})])
-    stepMatch(clone,[input,cpuInput(clone,level,1,{seed:a})])
-    if(s.fighters[0].hp<100)damage=true
-    assert.equal(JSON.stringify(s),JSON.stringify(clone))
-    for(const f of s.fighters){
-      assert.ok(Number.isFinite(f.x)&&Math.abs(f.x)<=wall&&f.lift>=0&&f.lift<2.2)
-      assert.ok(f.hp>=0&&f.hp<=100&&Math.abs(f.face)===1)
+// Browser prediction and authoritative server can start on either side of a JSON
+// snapshot, including buffered input, hitstop, throws, shots and super moves. And
+// it makes no difference who sits on which side: the same hands in the other seats
+// give the same match, seen in a mirror. Everybody has his own moves again.
+theirs.forEach(teach)
+{
+  const kinds=new Set()
+  let damage=0,shots=0
+  for(const a of ids){
+    const b=1+(a*5+2)%12,s=createMatch(a,b),clone=JSON.parse(JSON.stringify(s)),other=createMatch(b,a)
+    const hands=[player(a*101),player(b*977)]
+    for(let i=0;i<5000&&s.phase!=='over';i++){
+      const input=hands.map((hand,seat)=>hand(s,seat))
+      stepMatch(s,input)
+      stepMatch(clone,input)
+      stepMatch(other,[flip(input[1]),flip(input[0])])
+      if(i%3===0)assert.equal(JSON.stringify(clone),JSON.stringify(s))
+      sane(s,`${a} against ${b}, tick ${s.tick}:`)
+      if(i%7===0)alike(s,other,`${a} against ${b} on tick ${s.tick}`)
+      if(i%17===0)Object.assign(clone,JSON.parse(JSON.stringify(s)))
+      for(const e of events(s))kinds.add(e.type)
+      damage=Math.max(damage,...s.fighters.map(f=>100-f.hp));shots=Math.max(shots,s.shots.length)
     }
-    if(i%17===0)Object.assign(clone,JSON.parse(JSON.stringify(s)))
   }
-  assert.ok(damage)
+  assert.ok(damage===100&&shots)
+  for(const type of ['hit','block','just','grab','tech','land','thud','super','shot','ko'])assert.ok(kinds.has(type),'nobody saw a '+type)
 }
-console.log('Combat OK: strikes, strings, levels, throws, jumps, dashes, knockdowns, 12 signature moves, rounds and replay')
+console.log('Combat OK: 18 blows, strings, levels, throws, jumps, dashes, knockdowns, rounds, replay and both seats alike')

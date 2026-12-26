@@ -1,5 +1,6 @@
 // What feet and falling bodies do to the floor: soft shadows and dust.
-import { clips, dash, hop, skills, strikes, traits } from './arsenal.js'
+import { clips, dash, hop, strikes, traits } from './arsenal.js'
+import { skillOf } from './kits.js'
 import { physique } from './physique.js'
 import { arc, clamp, noise, out, picture, shard, smooth, tau } from './arena-paint.js'
 import { groundY, horizonY } from './arena-roof.js'
@@ -69,10 +70,12 @@ export function ground(){
         const x=f.x-f.dir*f.speed/60*(f.leap-hop.first)
         for(const s of [-1,1])raise('leap',i,tick-f.leap+hop.first,x+s*.10,s)
       }
-      // A signature move that jumps comes down without the match saying so.
-      const down=f.move==='special'?skills[f.id].hop?.[1]:0
-      if(down&&f.frame>=down&&f.frame<down+8)
-        for(const s of [-1,1])raise('land',i,tick-f.frame+down,f.x+f.face*heel+s*.16,s)
+      // Moves of his own that leave the floor push off as hard as a jump.
+      const skill=skillOf(f),[up]=skill&&!skill.air&&skill.leap[0]||[]
+      if(up&&f.frame>=up&&f.frame<up+7){
+        const x=f.x-(f.drift||0)*(f.frame-up)
+        for(const s of [-1,1])raise('leap',i,tick-Math.round(f.frame-up),x+s*.10,s)
+      }
       // Whoever is driven back digs in his heels, a puff for every third tick of
       // the match. Its place and strength are those of that tick, or the puffs
       // would change after a rewind.
@@ -80,7 +83,7 @@ export function ground(){
         const dir=-Math.sign(f.push),ago=tick%3,then=f.push*grip**-ago
         raise('slide',i,tick-ago,f.x-(then-f.push)/(1-grip)-dir*heel*.8,dir,clamp(Math.abs(then)/.07,.7,1.5))
       }
-      const steps=f.move==='special'?skills[f.id].travel:strikes[f.move]&&!f.leap?[[1,clips[f.move].active[0],strikes[f.move].step*q.step]]:[]
+      const steps=skill?skill.travel:strikes[f.move]&&!f.leap?[[1,clips[f.move].active[0],strikes[f.move].step*q.step]]:[]
       steps.forEach(([start,end,dx],n)=>{
         const u=f.frame-start,dir=-Math.sign(dx)*f.face
         if(Math.abs(dx)<.25||u<0||u>=10)return
@@ -88,7 +91,7 @@ export function ground(){
       })
     })
     for(const e of state.fx||[]){
-      if(e.type==='land')for(const s of [-1,1])raise('land',e.attacker,e.tick,e.x+s*.16,s)
+      if(e.type==='land'&&!e.quiet)for(const s of [-1,1])raise('land',e.attacker,e.tick,e.x+s*.16,s)
       if(e.type==='thud'||e.type==='hit'&&e.move==='toss')for(const s of [-1,1])raise('thud',1-e.attacker,e.tick,e.x+s*.24,s,e.power===2?1.15:.85)
     }
   }

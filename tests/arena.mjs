@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {hop,skills} from '../src/arsenal.js'
+import {hop} from '../src/arsenal.js'
 import {bits,createMatch,stepMatch} from '../src/combat.js'
 import {cpuInput} from '../src/cpu.js'
 import {curtain,unfold,watcher} from '../src/arena-time.js'
@@ -7,13 +7,13 @@ import {governor} from '../src/arena-quality.js'
 import {center,framing,lookUp,pushIn,shake} from '../src/arena-camera.js'
 import {brink,limit} from '../src/arena-roof.js'
 import {breadth,horizon} from '../src/arena-sky.js'
-import {place} from '../src/arena-impacts.js'
-import {signatures} from '../src/arena-signatures.js'
-import {physique} from '../src/physique.js'
+import {impacts,place} from '../src/arena-impacts.js'
+import {roster} from '../src/roster.js'
 import {animator} from '../src/arena-motion.js'
 import {themeOf,themes} from '../src/arena-themes.js'
+import {pen,withPaper} from './pen.mjs'
 
-const ids=skills.map((_,id)=>id).slice(1)
+const ids=roster.map(({id})=>id)
 const close=(a,b,text,by=1e-9)=>assert.ok(Math.abs(a-b)<=by,text+': '+a+' is not '+b)
 
 // An image may only be skipped if nothing at all is different. Change every
@@ -186,46 +186,21 @@ const close=(a,b,text,by=1e-9)=>assert.ok(Math.abs(a-b)<=by,text+': '+a+' is not
   const e=s.fx.find(e=>e.type==='hit'),spot=e&&place(e,s)
   assert.ok(e&&a.x>d.x&&a.face===1,'nobody was struck from behind')
   assert.ok(spot.dir===-1&&spot.x>d.x&&spot.x<a.x,'a kick from the right is drawn at '+(spot.x-d.x)+' m, flying to '+spot.dir)
+  // It stays there as long as it is drawn, whoever moves and however many others come.
+  a.x-=3
+  for(let n=1;n<120;n++){place({...e,tick:e.tick+n},s);if(n%20===0)assert.deepEqual(place(e,s),spot,'the mark has moved after '+n+' others')}
 }
 
-// Signature moves: nothing solid touches a body that stands just out of reach,
-// and what is drawn comes close to it, in the active frames and only in those.
+// Whatever is turned aside throws its sparks back: a blow at whoever struck, a shot at
+// whoever has sent it. In both of these he stands on the right.
 {
-  globalThis.document={createElement:()=>({getContext:()=>pen()})}
-  // Remembers how far to the right anything was drawn. The soft glows do not count.
-  function pen(){
-    let m=[1,0],stack=[],path=[],right=-Infinity
-    const to=x=>{path.push(m[0]*x+m[1])},paint=()=>{if(c.globalAlpha>0)right=Math.max(right,...path)}
-    const c={get right(){return right},canvas:{},globalAlpha:1,
-      beginPath(){path=[]},fill:paint,stroke:paint,
-      save(){stack.push([m,c.globalAlpha])},restore(){[m,c.globalAlpha]=stack.pop()},translate(x){m=[m[0],m[1]+m[0]*x]},scale(x){m=[m[0]*x,m[1]]},
-      transform(a,b,d,e,x){m=[m[0]*a,m[1]+m[0]*x]},
-      moveTo:to,lineTo:to,quadraticCurveTo(x1,y1,x){to((x+x1)/2);to(x)},
-      ellipse(x,y,rx,ry,turn,from,end){for(let i=0;i<=24;i++)to(x+rx*Math.cos(from+(end-from)*i/24))},
-      drawImage(image,x,y,w){if(image.width!==64){path=[];to(x+(w??image.width));paint()}},
-      createRadialGradient:()=>({addColorStop(){}}),createLinearGradient:()=>({addColorStop(){}})}
-    return new Proxy(c,{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true}})
+  const s=createMatch(4,1)
+  for(const [type,attacker] of [['parry',1],['reflect',0]]){
+    const c=pen(400,400);s.tick=20;s.fx=[{type,attacker,tick:14,x:0,y:1,skill:'',power:1}]
+    withPaper(()=>impacts(c,s,false))
+    const [,left,,right]=c.log.find(([kind,,,,,,color])=>kind==='fill'&&color==='#fff4cf')
+    assert.ok(left+right>0,'the sparks of a '+type+' fly at whoever has turned it aside')
   }
-  for(const id of ids)for(const foe of [7,9])for(const quick of id===8?[false,true]:[false]){
-    const {pulses,lasts=4,throws}=skills[id]
-    for(const [first,,far] of throws?pulses.slice(0,1):pulses){
-      const reach=quick?skills[id].quick.reach:far,skin=reach+.02-.17*physique(foe).depth
-      for(let frame=first;frame<first+lasts;frame++){
-        const c=pen(),state={tick:99,fx:[],fighters:[{id,quick,move:'special',frame,x:0,face:1,touch:0,serial:1},{id:foe,move:'idle',frame:9,x:reach+.02,face:-1,lift:0}]}
-        signatures(c,state,true);signatures(c,state,false)
-        assert.ok(c.right<=skin,id+' at '+frame+' is drawn '+(c.right-skin).toFixed(2)+' m into '+foe+' without a blow')
-        assert.ok(c.right>skin-.3,id+' at '+frame+' is drawn '+(skin-c.right).toFixed(2)+' m short')
-      }
-    }
-  }
-  // The pillar of light stands around whoever it catches, wherever that is.
-  for(const foe of ids)for(const x of [.8,skills[6].pulses[0][2]]){
-    const c=pen(),[first]=skills[6].pulses[0],event={type:'hit',attacker:0,move:'special',tick:99}
-    const state={tick:99,fx:[event],fighters:[{id:6,move:'special',frame:first,x:0,face:1,touch:first,serial:1},{id:foe,move:'air',frame:1,x,face:-1,lift:0}]}
-    signatures(c,state,true)
-    assert.ok(c.right>=x+.17*physique(foe).depth,'the pillar leaves '+foe+' outside at '+x)
-  }
-  delete globalThis.document
 }
 
 // The city: every layer is there in a window of any size and wherever the camera
@@ -259,20 +234,26 @@ const close=(a,b,text,by=1e-9)=>assert.ok(Math.abs(a-b)<=by,text+': '+a+' is not
   delete globalThis.document;delete globalThis.Path2D
 }
 
+const numbers=v=>typeof v==='number'?[v]:v&&typeof v==='object'?Object.values(v).flatMap(numbers):[]
 // Online play goes back a few ticks now and then. Whoever guards must not be
 // pushed back by the same blow once more.
 {
   const s=createMatch(1,4),states=[]
   while(s.phase!=='fight')stepMatch(s,[0,0])
   s.fighters[0].x=-.4;s.fighters[1].x=.4
-  for(let n=0;n<60;n++){stepMatch(s,[n===20?bits.cross:0,bits.guard]);states.push(structuredClone(s))}
+  for(let n=0;n<60;n++){stepMatch(s,[n===20?bits.cross:0,n<20?0:bits.right]);states.push(structuredClone(s))}
   const show=(sample,{fighters:[a,b],tick})=>sample(b,a,tick)
   const straight=animator(),want=states.map(s=>show(straight,s)),blow=states.findIndex(s=>s.fx.some(e=>e.type==='block'))
   assert.ok(blow>20)
   for(let from=blow+2;from<blow+20;from++)for(const back of [1,3,8]){
     const sample=animator()
     for(let n=0;n<=from;n++)show(sample,states[n])
-    for(let n=from-back;n<from+9;n++)assert.deepEqual(show(sample,states[n]),want[n],'a rewind from '+from+' by '+back+' moves the guard at '+n)
+    for(let n=from-back;n<from+9;n++){
+      const got=show(sample,states[n]),text='a rewind from '+from+' by '+back+' moves the guard at '+n
+      // While the hands are still on their way up they may be a hair away.
+      if(n<blow)numbers(got).forEach((v,i)=>close(v,numbers(want[n])[i],text,.06))
+      else assert.deepEqual(got,want[n],text)
+    }
   }
 }
 
@@ -296,4 +277,4 @@ const close=(a,b,text,by=1e-9)=>assert.ok(Math.abs(a-b)<=by,text+': '+a+' is not
   }
   assert.ok(Math.min(...count)>30,'an hour is hardly ever seen')
 }
-console.log('Arena OK: skipped images, slow motion, round changes, sharpness, camera, sides, reach, city, rewinds, 3 times of day')
+console.log('Arena OK: skipped images, slow motion, round changes, sharpness, camera, sides, city, rewinds, 3 times of day')

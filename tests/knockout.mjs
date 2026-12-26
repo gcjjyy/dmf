@@ -6,10 +6,10 @@ import * as T from 'three'
 import {animator} from '../src/arena-motion.js'
 import {center,framing,lookUp,pushIn} from '../src/arena-camera.js'
 import {groundY} from '../src/arena-roof.js'
-import {bits,createMatch,stepMatch} from '../src/combat.js'
-import {cpuInput} from '../src/cpu.js'
+import {createMatch,stepMatch} from '../src/combat.js'
 import {fighter} from '../src/fighter.js'
 import {knockout} from '../src/knockout.js'
+import {player} from './ring.mjs'
 
 // The shape of the stage at every size the game is checked at, and what word and
 // combo take away there in heights of the stage: reach, lower edge of either.
@@ -18,26 +18,13 @@ const shapes={'320x568':[.968,.223,.322,.508],'390x844':[.698,.132,.195,.305],'7
   '1440x900':[1.845,.223,.212,.355],'1920x1080':[2.028,.215,.204,.342]}
 
 const random=seed=>()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296}
-// Hits whatever comes to hand, so rounds end all over the roof and with any move.
-function masher(rand){
-  const keys=[bits.jab,bits.cross,bits.hook,bits.front,bits.high,bits.special,bits.special,bits.guard|bits.jab]
-  let mask=0,left=0
-  return (f,foe)=>{
-    if(left-->0)return mask
-    left=2+Math.floor(rand()*9)
-    const roll=rand(),toward=foe.x>f.x?bits.right:bits.left
-    if(Math.abs(foe.x-f.x)>1.1&&roll<.62)return mask=toward
-    if(roll<.12){left+=8;return mask=bits.guard}
-    if(roll<.24)return mask=rand()<.6?bits.up|toward:toward^3
-    return mask=keys[Math.floor(rand()*keys.length)]|(rand()<.35?bits.down:0)
-  }
-}
+// Two who press whatever they have, so rounds end all over the roof and with any move.
 function* ends(matches){
   for(let k=0;k<matches;k++){
-    const rand=random(k*7+1),pick=()=>1+Math.floor(rand()*12),s=createMatch(pick(),pick()),mash=[masher(rand),masher(rand)]
+    const rand=random(k*7+1),pick=()=>1+Math.floor(rand()*12),s=createMatch(pick(),pick()),hands=[player(2*k+1),player(2*k+2)]
     let was=''
     while(s.phase!=='over'&&s.tick<20000){
-      stepMatch(s,s.fighters.map((f,i)=>k%6?mash[i](f,s.fighters[1-i]):cpuInput(s,2,i,{seed:k+i*99})))
+      stepMatch(s,hands.map((hand,i)=>hand(s,i)))
       if(s.phase==='round'&&was==='fight'&&s.fighters.some(f=>!f.hp))yield structuredClone(s)
       was=s.phase
     }

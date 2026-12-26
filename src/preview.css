@@ -54,8 +54,8 @@
 .clips{grid-area:player;display:flex;align-items:center;gap:clamp(17px,2vw,36px);padding:0 var(--outer);border-top:1px solid var(--stroke);overflow:hidden}
 .clips #play{flex-shrink:0}
 .clips #play svg{fill:currentColor;stroke-width:2.5}
-#actions{flex:1;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:clamp(5px,.6vw,11px);overflow:auto;scrollbar-width:none;padding:6px;scroll-snap-type:x proximity}
-#actions button{flex-direction:column;gap:clamp(4px,.7vh,10px);height:clamp(73px,9.6dvh,112px);border-radius:10px;font-size:clamp(12px,.95vw,16px);font-weight:670;letter-spacing:-.04em;scroll-snap-align:center;white-space:nowrap}
+#actions{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(clamp(56px,5.4vw,84px),1fr);gap:clamp(5px,.6vw,11px);overflow:auto;scrollbar-width:none;padding:6px;scroll-padding:0 clamp(24px,6vw,60px);mask:linear-gradient(90deg,#0000,#000 7px calc(100% - 7px),#0000)}
+#actions button{flex-direction:column;gap:clamp(4px,.7vh,10px);height:clamp(73px,9.6dvh,112px);border-radius:10px;font-size:clamp(12px,.95vw,16px);font-weight:670;letter-spacing:-.04em;white-space:nowrap}
 #actions button:hover{background:#eff1f4}
 #actions svg{width:clamp(32px,min(4.6vh,3.2vw),51px);height:auto}
 #actions [aria-pressed=true],#actions [aria-pressed=true]:hover{color:white;background:var(--accent)}
@@ -69,7 +69,7 @@
   .roster .tip{display:none}
   .clips{gap:8px;padding:0 13px}
   .clips #play{width:37px;height:37px}
-  #actions{gap:2px;grid-template-columns:repeat(10,minmax(0,1fr))}
+  #actions{gap:2px}
   #actions button{font-size:11px}
   .roster h1{font-size:32px}
 }
@@ -97,7 +97,7 @@
   #spin svg{width:14px}
   .clips{padding:0 0 0 11px;gap:6px}
   .clips #play{width:32px;height:32px}
-  #actions{gap:4px;grid-template-columns:repeat(10,minmax(0,1fr));padding:4px}
+  #actions{gap:4px;padding:4px}
   #actions button{height:61px;gap:4px;font-size:11px;border-radius:7px}
   #actions svg{width:29px}
 }
@@ -132,10 +132,11 @@
 #actionName{display:none}
 @media(max-width:725px) and (orientation:portrait), (min-width:781px) and (max-width:1049px) and (orientation:landscape), (max-width:960px) and (max-height:600px) and (orientation:landscape){
   .clips{padding:0 9px;gap:6px}
-  #actions{grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;padding:5px}
+  #actions{grid-auto-columns:minmax(58px,1fr);gap:2px;padding:5px}
   #actions button{padding:4px 1px;height:clamp(40px,11.5vw,55px);border-radius:6px}
-  #actions button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  #actions svg{width:min(82%,39px)}
+  /* The row can be pushed aside, so there is room for the names. */
+  #actions button span{font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  #actions svg{width:26px}
   #actionName{display:block;position:absolute;bottom:14px;right:var(--outer);font-size:12px;letter-spacing:-.04em;font-weight:700;color:#4a505b;pointer-events:none}
 }
 @media(max-width:360px){

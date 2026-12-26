@@ -2,20 +2,23 @@ import * as T from 'three'
 import { fighter } from './fighter.js'
 import { fallback } from './fallback.js'
 import { animator } from './arena-motion.js'
-import { skills } from './arsenal.js'
-import { warm } from './combat.js'
+import { combatPose, warm } from './combat.js'
+import { hidden } from './contact.js'
+import { roster } from './roster.js'
 import { physique } from './physique.js'
 import { breadth, horizon } from './arena-sky.js'
 import { brink, groundY, rooftop } from './arena-roof.js'
 import { center, framing, lookUp, pushIn, shake } from './arena-camera.js'
 import { ground, shadow } from './arena-ground.js'
 import { impacts } from './arena-impacts.js'
-import { signatures } from './arena-signatures.js'
+import { moves, shots } from './arena-moves.js'
+import { theatre } from './arena-super.js'
 import { trails } from './arena-trails.js'
 import { themes, themeOf } from './arena-themes.js'
 import { governor } from './arena-quality.js'
 import { curtain, unfold, watcher } from './arena-time.js'
 import { clamp, easel, smooth } from './arena-paint.js'
+import { rehearsal } from './arena-rehearsal.js'
 
 function actor(scene,second){
   const root=new T.Group(), v=new T.Vector3()
@@ -42,15 +45,26 @@ function actor(scene,second){
     if(tick<turned)turned=-99
     if(face&&f.face!==face&&tick>=shown)turned=tick
     face=f.face;shown=tick
-    const [dx,dy]=p.root||[0,0]
+    const [dx,dy]=p.root||[0,0],{size=1}=p
     root.position.set(f.x+tremble+f.face*dx,(f.lift||0)+dy,0)
-    root.scale.x=f.face
+    root.scale.set(f.face*size,size,size)
+    root.visible=!hidden(f)
     // Swing round on the spot instead of flipping like a card.
     const turn=Math.max(0,1-(tick-turned+1)/7)
     root.rotation.y=f.move==='held'?0:Math.PI*turn*turn*f.face
     // Two of the same fighter: the right-hand seat wears the second costume.
     rig(p,null,{character:f.id,alternate:second&&opponent.id===f.id})
     return p
+  }
+  // The figure alone in one pose, for the close-up of its face. Tells where the
+  // head is and how large.
+  function still(f,opponent,frame){
+    build(f.id)
+    rig(combatPose({...f,frame},opponent),null,{character:f.id,alternate:second&&opponent.id===f.id})
+    root.position.set(0,0,0);root.rotation.y=0;root.scale.set(f.face,1,1);root.visible=true
+    root.updateMatrixWorld(true)
+    const q=physique(f.id)
+    return [root.localToWorld(v.set(.03*q.head,.14*q.head,0).applyQuaternion(head.quaternion).add(head.position)).clone(),q.head]
   }
   // The highest point of the figure, in metres above the floor.
   function top(id){
@@ -61,7 +75,7 @@ function actor(scene,second){
     for(const foot of feet)y=Math.max(y,foot.position.y+.14)
     return root.position.y+y
   }
-  return {root,build,show,top,get parts(){return parts}}
+  return {root,build,show,still,top,get parts(){return parts}}
 }
 
 // The part of a picture that two figures cover, as shares of its size: left,
@@ -69,7 +83,7 @@ function actor(scene,second){
 const ball=new T.Sphere()
 function extent(actors,camera){
   const {elements:m}=camera.projectionMatrix,box=[1,1,0,0]
-  for(const {parts} of actors)for(const {geometry:g,matrixWorld} of parts){
+  for(const {root,parts} of actors)if(root.visible)for(const {geometry:g,matrixWorld} of parts){
     if(!g.boundingSphere)g.computeBoundingSphere()
     ball.copy(g.boundingSphere).applyMatrix4(matrixWorld)
     const {center,radius}=ball,far=-center.applyMatrix4(camera.matrixWorldInverse).z
@@ -100,10 +114,10 @@ export function arena(canvas){
   fill.position.set(-4,2,1)
   const air=new T.HemisphereLight()
   scene.add(key,rim,fill,air)
-  const actors=[actor(scene,false),actor(scene,true)]
+  const actors=[actor(scene,false),actor(scene,true)],lens=new T.PerspectiveCamera(20,1,.02,60),stagecraft=theatre()
   const dust=ground(), changed=watcher(), quality=governor()
   const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)')
-  let w,h,ratio,density,size,sky,roof,theme,shape,fine,framed,mid=0,height=3.5,pan=0
+  let w,h,ratio,density,size,sky,roof,theme,shape,fine,framed,track=0,height=3.5,pan=0
   let current,last,waited=0,dirty=true,drew=false,cover=[0,0],jumpers=[]
 
   // Two ways to draw the fighters. The software one stands in while a graphics
@@ -123,7 +137,7 @@ export function arena(canvas){
     gl.sortObjects=false
     const it={surface,gl,
       resize(){gl.setPixelRatio(Math.min(density,1.5)*quality.share);gl.setSize(w,h,false)},
-      render(){gl.render(scene,camera);return extent(actors,camera)}
+      render(eye=camera){gl.render(scene,eye);return extent(actors,eye)}
     }
     surface.addEventListener('webglcontextlost',()=>{losses++;use(software());setTimeout(revive,3000)})
     // Three has listened first and has set itself up again.
@@ -147,7 +161,7 @@ export function arena(canvas){
       const surface=document.createElement('canvas'),raster=fallback(surface,true)
       cpu={surface,
         resize:()=>raster.setSize(w,h,false,quality.share),
-        render(){raster.render(scene,camera);return raster.extent.map((v,i)=>v/(i%2?surface.height:surface.width))}
+        render(eye=camera){raster.render(scene,eye);return raster.extent.map((v,i)=>v/(i%2?surface.height:surface.width))}
       }
     }
     return cpu
@@ -209,26 +223,40 @@ export function arena(canvas){
     if(current)show(current,0)
   }
   // What takes longer than an image is done bit by bit while the players choose:
-  // the backdrop for the two that are chosen, then the models. So neither a
-  // choice nor the first blow has to wait.
-  // A busy page has no idle time, so it gets a deadline.
-  const idle=run=>window.requestIdleCallback?requestIdleCallback(run,{timeout:300}):setTimeout(run,50)
-  const absent=skills.map((_,id)=>id).slice(1)
-  let chore,rest=1500,awaited
-  function prepare(){
-    chore=null
-    if(current.phase!=='select'||theme===undefined)return
-    const hour=hourOf(current),chosen=current.fighters.map(f=>f.id)
-    // Somebody who is still looking around will not stay for long.
-    rest=600
-    if(hour!==awaited){awaited=hour;return}
-    rest=90
-    if(backdrop(hour).some(([key,start],i)=>sketches[i].step(key,start)))return
-    rest=250
+  // the backdrop for the two that are chosen, their models, the pictures of their
+  // moves, then all other models. So neither a choice nor a blow has to wait.
+  // A busy page has no idle time, so it gets a deadline. Only in a fight the work
+  // waits for a moment that is really free.
+  const idle=(run,calm)=>window.requestIdleCallback?requestIdleCallback(run,calm?{timeout:300}:{}):setTimeout(run,calm?50:2000)
+  const absent=roster.map(({id})=>id),practise=rehearsal(),pairOf=({fighters})=>fighters.map(f=>f.id).join()
+  let chore,rest=1500,awaited,practised,worked=false
+  function build(chosen){
     for(const id of absent.splice(Math.max(0,absent.findIndex(id=>chosen.includes(id))),1)){
       fighter(new T.Group(),id)
       warm([id])
     }
+  }
+  function prepare(deadline){
+    chore=null
+    if(theme===undefined)return
+    worked=true
+    const {phase,fighters}=current,chosen=fighters.map(f=>f.id),pair=pairOf(current)
+    if(phase==='select'){
+      // Somebody who is still looking around will not stay for long.
+      rest=600
+      if(pair!==awaited){awaited=pair;return}
+      rest=90
+      if(backdrop(hourOf(current)).some(([key,start],i)=>sketches[i].step(key,start)))return
+      rest=250
+      if(practised===pair||absent.some(id=>chosen.includes(id)))return build(chosen)
+    }else if(phase!=='intro'&&!(deadline?.timeRemaining?.()>8))return
+    rest=60
+    const until=performance.now()+6
+    do{
+      const more=practise(chosen,540*w/h)
+      if(more===false)practised=pair
+      if(!more)return
+    }while(performance.now()<until)
   }
 
   try{gpu=hardware()}catch(error){console.warn(error)}
@@ -240,12 +268,15 @@ export function arena(canvas){
 
   function show(state,elapsedSeconds=1/60){
     if(!state)return
-    if(state.phase==='select')chore||=setTimeout(()=>idle(prepare),rest)
     current=state
+    const choosing=state.phase==='select'
+    if(choosing||practised!==pairOf(state))chore||=setTimeout(()=>idle(prepare,choosing||state.phase==='intro'),rest)
     if(!w||!ready(state))return
     // An image that takes too long delays the next call. The time between two
-    // images says less: a match may also wait for the other player.
-    if(drew&&quality.feed(elapsedSeconds)||window.devicePixelRatio!==ratio)resize()
+    // images says less: a match may also wait for the other player. What is prepared
+    // in between is no fault of the image.
+    if(drew&&!worked&&quality.feed(elapsedSeconds)||window.devicePixelRatio!==ratio)resize()
+    worked=false
     waited+=elapsedSeconds
     // A fast screen asks more often than the match moves.
     drew=changed(state)||dirty
@@ -266,9 +297,12 @@ export function arena(canvas){
     framed=aspect
     const wide=framing(state,aspect)
     height+=(wide-height)*(cut?1:1-Math.exp(-elapsed*(wide>height?16:7)))
-    const near=height*(quiet?1:pushIn(state,aspect))
-    mid+=(center(state,aspect,near,cover)-mid)*(cut?1:1-Math.exp(-elapsed*11))
-    const unit=540/near,width=540*aspect
+    const wait=height*(quiet?1:pushIn(state,aspect))
+    track+=(center(state,aspect,wait,cover)-track)*(cut?1:1-Math.exp(-elapsed*11))
+    // A super move takes the camera along.
+    stagecraft.look(state,reset)
+    const [zoom,lead,spot]=stagecraft.camera(state),near=wait/zoom
+    const mid=track+(spot-track)*lead,unit=540/near,width=540*aspect
     // Whoever was struck trembles while the blow holds both of them still.
     const tremble=f=>!quiet&&state.stop&&f.frame<2&&(f.move==='hurt'||f.move==='air'||f.move==='ko')?
       [.014,.021,.030][f.pain%3]*Math.min(1,state.stop/6)*(tick%2?1:-1):0
@@ -290,30 +324,38 @@ export function arena(canvas){
     c.setTransform(k,0,0,k,canvas.width/2,0)
     const [jx,jy]=quiet?[0,0]:shake(state)
     c.translate(jx,jy)
-    sky(c,mid,pan,tick,width/2,brink(mid,unit))
+    const open=stagecraft.open(state),look={width,mid,unit,calm:quiet}
+    if(open<1)sky(c,mid,pan,tick,width/2,brink(mid,unit))
     c.translate(0,pan)
-    roof(c,width,mid,unit)
+    if(open<1)roof(c,width,mid,unit)
+    stagecraft.backdrop(c,state,look)
     ;[a,b].forEach((f,i)=>{
       const [dx,dy]=poses[i].root||[0,0]
-      shadow(c,poses[i],{...f,x:f.x+f.face*dx,lift:(f.lift||0)+dy},mid,unit)
+      if(actors[i].root.visible)shadow(c,poses[i],{...f,x:f.x+f.face*dx,lift:(f.lift||0)+dy},mid,unit)
     })
     c.translate(0,-pan)
     dim(state,width,quiet)
     dust.look(state)
-    world(unit,()=>{
+    world(mid,unit,()=>{
       dust.draw(c,tick,themes[theme].dust,true)
-      signatures(c,state,true)
+      stagecraft.aura(c,state,quiet)
+      moves(c,state,poses,true,quiet)
+      shots(c,state,true,quiet)
       impacts(c,state,true)
     })
     const place=project(width)
     trails(c,state,actors,place,unit,true)
     lay(output.surface,output.render(),width)
     trails(c,state,actors,place,unit,false)
-    world(unit,()=>{
-      signatures(c,state,false)
+    world(mid,unit,()=>{
+      moves(c,state,poses,false,quiet)
+      shots(c,state,false,quiet)
       dust.draw(c,tick,themes[theme].dust,false)
       impacts(c,state,false)
     })
+    c.translate(0,pan)
+    stagecraft.front(c,state,look,closeup)
+    c.translate(0,-pan)
     const dark=curtain(state)
     if(dark){
       c.fillStyle='#0b0818';c.globalAlpha=dark
@@ -323,6 +365,26 @@ export function arena(canvas){
     last={tick,phase}
   }
 
+  // The face of somebody as a picture of its own, 1.7 times as wide as it is high. An
+  // upright window has no room for that: there the width is squeezed in and pulled apart
+  // again.
+  function closeup(i,{frame=10,turn=.66,rise=.05,near=1}){
+    const f=current.fighters[i],[target,size]=actors[i].still(f,current.fighters[1-i],frame)
+    const far=.50*size/near/(2*Math.tan(lens.fov*Math.PI/360)),{surface}=output
+    lens.aspect=Math.max(1.7,w/h);lens.updateProjectionMatrix()
+    lens.position.set(target.x+f.face*Math.cos(turn)*far,target.y+rise*far,target.z+Math.sin(turn)*far)
+    lens.lookAt(target);lens.updateMatrixWorld()
+    const other=actors[1-i].root
+    other.visible=false
+    output.render(lens)
+    other.visible=true
+    const high=Math.min(720,surface.height),wide=Math.round(high*1.7),across=surface.width*1.7/lens.aspect
+    const image=document.createElement('canvas')
+    image.width=wide;image.height=high
+    image.getContext('2d').drawImage(surface,(surface.width-across)/2,0,across,surface.height,0,0,wide,high)
+    return image
+  }
+
   // The figures, cut out of their picture at whole pixels.
   function lay(surface,[left,top,right,bottom],width){
     const {width:sw,height:sh}=surface,x=Math.floor(left*sw),y=Math.floor(top*sh)
@@ -330,7 +392,7 @@ export function arena(canvas){
     if(dx>0&&dy>0)c.drawImage(surface,x,y,dx,dy,x*kx-width/2,y*ky,dx*kx,dy*ky)
   }
   // Metres in the plane of the fight, y pointing up.
-  function world(unit,paint){
+  function world(mid,unit,paint){
     c.save()
     c.translate(-mid*unit,groundY+pan);c.scale(unit,-unit)
     paint()

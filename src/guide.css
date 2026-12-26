@@ -1,18 +1,14 @@
-/* Key caps, shared by the guide, the caption on the stage and practice. */
-.caps{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px 7px}
-.press{display:inline-flex;align-items:center;gap:3px}
-.press>i{font:700 13px/1 var(--display);color:var(--muted)}
-.press>em{font-style:normal;font-weight:640;font-size:11px;color:#ffd3c8;margin-left:2px}
-.cap{--cap:24px;display:inline-grid;place-items:center;min-width:var(--cap);height:var(--cap);padding:0 5px;border:1px solid #44435b;border-radius:5px;background:#2a293e;box-shadow:0 2px #0f0e19;font:700 calc(var(--cap)*.62)/1 var(--display);letter-spacing:0;color:#ece3ea;white-space:nowrap}
-.cap b{font:inherit}
-.cap span{display:none;font:640 calc(var(--cap)*.5)/1 'Noto Sans KR Variable',sans-serif;letter-spacing:-.05em}
-.cap svg{width:calc(var(--cap)*.62);height:calc(var(--cap)*.62)}
-.cap.guard{color:#88e1ff;background:#1a394d;border-color:#296983}
-.cap.special{color:#151727;background:var(--one);border-color:#ff715d}
+/* A row of steps: the key caps of movelist.css in groups, one for each step. */
+.caps{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.caps .press{position:relative;justify-content:flex-start}
+.caps .press:not(:last-child):after{content:'›';position:absolute;right:-10px;top:50%;transform:translateY(-54%);font:800 1.15em/1 'Noto Sans KR Variable',sans-serif;color:#8d86ab}
+/* The letter of the key stands beside the name of the button where there is one. */
+.way kbd small{display:none}
+@media(hover:hover) and (pointer:fine){
+  .lettered .way kbd small{display:inline;margin-left:.34em;font:700 .84em/1 var(--display);letter-spacing:.04em;color:#ffffffa6}
+  .lettered .way [data-button]{display:inline-flex;align-items:center;justify-content:center}
+}
 .level{font-style:normal;font-weight:680;font-size:12px;color:var(--muted);white-space:nowrap}
-.level.low{color:#ffb35c}
-.level.over{color:#c9a6ff}
-.level.throw{color:#7fe3b0}
 
 /* The panel takes the place of the fighter picker. */
 #guide{display:flex;flex-direction:column;min-height:0;background:#191929;border-left:1px solid var(--line);word-break:keep-all}
@@ -20,86 +16,80 @@
 #guide .page>header{all:unset;display:flex;align-items:center;gap:6px;margin-bottom:12px}
 #guide h1{flex:1;font-size:clamp(18px,1.48vw,25px);font-weight:820}
 #guide header button{width:38px;height:34px;background:#24243a;border:1px solid #ffffff0a}
-#guide header button:hover,#guide .teach button:hover,#guide .way:hover{filter:brightness(1.2)}
+#guide header button:hover,.contents button:hover{filter:brightness(1.25)}
 .faces{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 .faces button{position:relative;height:clamp(42px,5.6dvh,54px);overflow:hidden;background:linear-gradient(145deg,#ffffff60,#11132248),var(--tone)}
 .faces img{width:100%;height:100%;object-fit:cover;object-position:center 18%;transition:transform .14s}
 .faces button:after{content:'';position:absolute;inset:0;border-radius:inherit}
 .faces button:hover img{transform:scale(1.07)}
 .faces [aria-pressed=true]:after{box-shadow:inset 0 0 0 3px var(--one)}
-#guide section{margin-top:22px}
-#guide h3{margin:0;font-size:15px;font-weight:780}
+#guide section{margin-top:22px;scroll-margin-top:52px}
+#guide .chapter>div{scroll-margin-top:36px}
+#guide h3{display:flex;justify-content:space-between;align-items:end;margin:0 0 6px;font-size:16px;font-weight:800}
 .who{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
 .who h2{font-size:clamp(24px,1.95vw,32px);font-weight:890;letter-spacing:-.06em}
 .who>span{color:var(--muted);font-size:14px}
-.who p{width:100%;margin-top:5px;font-size:15px;line-height:1.55;word-break:keep-all}
+.who p{width:100%;margin-top:5px;font-size:15px;line-height:1.55}
 .traits{display:flex;flex-wrap:wrap;gap:5px;list-style:none;margin:10px 0 0;padding:0;min-height:24px}
 .traits li{font-size:12px;line-height:22px;padding:0 8px;border:1px solid var(--line);border-radius:5px;color:#cfcee0}
+#guide p,#guide .note,#guide .text,#demoCaption p{text-wrap:pretty}
+#demoCaption{word-break:keep-all;overflow-wrap:anywhere}
 
-#guide p,#guide small,#demoCaption p{text-wrap:pretty}
+/* Where to go on a long page. */
+.contents{position:sticky;top:calc(var(--g)*-1);z-index:2;display:flex;gap:4px;margin:16px calc(var(--g)*-1) 0;padding:8px var(--g);background:#191929f2;border-block:1px solid var(--line)}
+.contents button{flex:1 1 auto;height:32px;padding:0 6px;font-size:13px;font-weight:700;color:#d9d7e8;background:#26263d}
+#guide .aside{margin-top:12px;font-size:12.5px;line-height:1.5;color:var(--muted)}
 
-/* The signature move. Everything below it is a plain list. */
-#guide .card{padding:14px;background:#20203a;border:1px solid var(--line);border-top:3px solid var(--one);border-radius:4px 4px 9px 9px}
-.card .title{display:flex;align-items:center;gap:11px}
-.card .title .cap{--cap:32px;padding:0 9px}
-#guide .title h3{flex:1;font-size:21px;font-weight:860;letter-spacing:-.05em;line-height:1.2}
-.card>p{margin-top:9px;font-size:14px;color:#d8d6e6;word-break:keep-all}
-.stats{display:flex;gap:8px;margin:12px 0 0;padding:9px 0;border-block:1px solid var(--line)}
-.stats div{flex:1 1 auto}
-.stats dt{font-size:12px;color:var(--muted)}
-.stats dd{margin:0;min-height:23px;font:700 20px/1.15 var(--display);letter-spacing:0;white-space:nowrap}
-.teach{display:grid;grid-template-columns:auto minmax(0,1fr);gap:11px;align-items:start;margin-top:13px}
-.teach button{height:34px;padding:0 11px 0 9px;gap:6px;font-size:13px;background:#393a53}
-.teach button svg{width:16px;height:16px}
-.teach button[aria-pressed=true]{background:var(--one);color:#151727}
-.teach p{font-size:14px;line-height:1.5;word-break:keep-all;padding-top:1px}
-.ways{display:flex;gap:6px;margin-top:10px}
-.way{flex:auto;height:34px;gap:4px;font-size:12.5px;border:1px solid var(--line);background:#191929;color:var(--muted);white-space:nowrap}
-.way svg{width:15px;height:15px;stroke-width:3}
-.way.yes{color:#dff7ec}
-.way.yes svg{color:#53d99a}
-.way.no svg{color:#ff6b7d}
-.way[aria-pressed=true]{border-color:var(--one);background:#3a2430}
-.why{display:none}
+/* A row is a button that plays itself. */
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;justify-content:stretch;gap:5px 10px;width:100%;min-height:38px;margin-top:6px;padding:9px 11px;text-align:left;font-weight:560;white-space:normal;border-radius:6px;background:#22223a;border-left:3px solid #7f6bc4}
+.row:hover{background:#2a2a45}
+.row[aria-pressed=true]{background:#3a3560;box-shadow:inset 0 0 0 1px #ffffff2e}
+.row b{font-size:15.5px;font-weight:780;letter-spacing:-.03em}
+.row .caps,.row .note{grid-column:1/-1}
+.row .way{font-size:13.5px;font-weight:700}
+.row .note,.row .text{font-size:13.5px;line-height:1.5;color:#cbc8dc;letter-spacing:-.02em}
+.row .text{color:#e6e4f1;font-size:14.5px;grid-column:1/-1}
+.move-super{border-color:#ffd44d;background:linear-gradient(90deg,#ffd44d30,#ffd44d0a),#22223a}
+.move-super:hover{background:linear-gradient(90deg,#ffd44d40,#ffd44d14),#2a2a45}
+.move-super[aria-pressed=true]{background:linear-gradient(90deg,#ffd44d4d,#ffd44d1f),#3a3560}
+.move-super b{font-size:18px;color:#ffd44d}
+.move-normal,.blow{border-color:#4f8f9c}
+/* What follows out of the move above hangs on it. */
+.row.part{grid-template-columns:auto minmax(0,1fr);gap:4px 12px;width:calc(100% - 16px);min-height:32px;margin:3px 0 0 16px;padding:6px 10px;border-color:#5a4d8c;background:#1f1f34}
+.row.part:hover{background:#2a2a45}
+.row.part[aria-pressed=true]{background:#3a3560}
+.row.part .caps{grid-column:auto}
+.row.part b{font-size:14px;font-weight:680}
+.row.combo{border-color:#ff9b7c}
+.row.lesson{border-color:#53d99a}
+.against .row.lesson{border-color:#88e1ff}
+.row.rule{border-color:#8d86ab}
+.row.rule{grid-template-columns:auto minmax(0,1fr)}
+.row.rule .caps{grid-column:auto;justify-self:end}
+.row.blow{grid-template-columns:auto minmax(0,1fr) auto;min-height:34px;margin-top:4px;padding:5px 11px}
+.row.blow .caps{grid-column:auto}
+.row.blow b{font-size:14px;font-weight:680;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.blow .note{display:none}
+.row.blow[aria-pressed=true] .note{display:block}
+/* The numbers stand in columns below their headings. */
+.cells{display:grid;grid-template-columns:44px 30px 38px;align-items:center;gap:6px;font:700 16.5px/1 var(--display);letter-spacing:0;text-align:right}
+.combos .cells{grid-template-columns:34px 34px}
+.cells>small{font:560 12px/1.4 'Noto Sans KR Variable',sans-serif;letter-spacing:-.03em;color:var(--muted);white-space:nowrap}
+h3 .cells{padding-right:11px}
 
-/* A row is a button that plays itself. It reaches a little past the text so
-   that the marked one reads as a bar. */
-.row{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;justify-content:start;gap:2px 11px;width:calc(100% + 18px);margin-inline:-9px;min-height:36px;padding:5px 9px;text-align:left;border-radius:6px;font-weight:560}
-.row:hover{background:#ffffff0a}
-.row[aria-pressed=true]{background:#33304d;box-shadow:inset 3px 0 var(--one)}
-.row b{font-size:14.5px;font-weight:680;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row small{font-size:13px;line-height:1.45;color:#c4c3d6;word-break:keep-all}
-.card .row,.learn .row{padding-block:7px}
-.card .row{margin-top:9px}
-.card .row small,.learn .row small{grid-column:1/-1}
-#guide .learn .row:first-of-type,#guide .table .row:first-of-type{margin-top:4px}
-#guide .combos>p{font-size:13px;color:var(--muted);margin:2px 0 4px}
-.combos .row{grid-template-columns:minmax(0,1fr) auto}
-.combos .row .caps{grid-column:1/-1;grid-row:2;margin-top:3px}
-.combos .row{padding-block:7px}
-.combos .row small{display:flex;gap:10px;color:#e9e7f2;font-weight:660}
-.cells{display:grid;grid-template-columns:44px 26px 26px;align-items:center;gap:9px;font:700 16px/1 var(--display);letter-spacing:0;text-align:right}
-.cells>i{font-family:'Noto Sans KR Variable',sans-serif;text-align:left;letter-spacing:-.03em}
-.cells>small{font:560 12px/1.4 'Noto Sans KR Variable',sans-serif;letter-spacing:-.03em;color:var(--muted)}
-.cells>small:first-child{text-align:left}
-.cells>span:last-child{color:var(--muted)}
-#guide .table h3{display:flex;justify-content:space-between;align-items:end}
-.table .row{grid-template-columns:auto minmax(0,1fr) auto}
-.table .row>small{display:none;grid-column:1/-1}
-#guide .aside{margin-top:14px;font-size:12.5px;color:var(--muted)}
-#guide details{margin-top:14px;border-top:1px solid var(--line)}
-#guide summary{cursor:pointer;height:42px;display:flex;align-items:center;font-size:15px;font-weight:780;gap:8px}
+#guide details{margin-top:18px;border-top:1px solid var(--line)}
+#guide summary{cursor:pointer;height:42px;display:flex;align-items:center;font-size:16px;font-weight:800;gap:8px}
 #guide summary::-webkit-details-marker{display:none}
 #guide summary:before{content:'';width:7px;height:7px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s}
 #guide details[open] summary:before{transform:rotate(45deg)}
-#guide details dl{margin:0;display:grid;grid-template-columns:76px minmax(0,1fr);gap:8px 12px;font-size:13px;line-height:1.5}
+#guide details dl{margin:0;display:grid;grid-template-columns:86px minmax(0,1fr);gap:9px 12px;font-size:13px;line-height:1.5}
 #guide details dt{font-weight:700}
-#guide details dd{margin:0;color:#cfcee0;word-break:keep-all}
+#guide details dd{margin:0;color:#cfcee0}
 .practice{flex-shrink:0;height:clamp(44px,6.4dvh,58px);margin:12px var(--g) max(14px,env(safe-area-inset-bottom));font-size:clamp(15px,1.2vw,18px);font-weight:800}
 .practice:hover{filter:brightness(1.12)}
 
-/* Below the picture, so that a kick at the shins is not hidden: what is
-   pressed, what it is called, what it does. */
+/* Below the picture, so that a kick at the shins is not hidden: what is pressed,
+   what it is called, what it does. */
 .studying .scene{--strip:clamp(112px,16dvh,142px);background:var(--bg)}
 .studying #arena{height:calc(100% - var(--strip))}
 #demoCaption{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
@@ -107,54 +97,51 @@
 #demoCaption .sides em{font-style:normal;font-weight:800;font-size:clamp(13px,1.1vw,17px);line-height:1.5;padding:1px 12px;color:#151727;background:var(--one);clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%)}
 #demoCaption .sides em+em{background:var(--two)}
 #demoCaption .strip{min-height:var(--strip);padding:clamp(9px,1.7dvh,16px) var(--g);background:var(--bg);border-top:1px solid var(--line)}
-#demoCaption .line{display:flex;flex-wrap:wrap;align-items:center;gap:7px 16px}
-#demoCaption .cap{--cap:clamp(32px,4.6dvh,42px);padding:0 9px}
-#demoCaption .caps{gap:7px 9px}
-#demoCaption .press>em{font-size:14px}
-#demoCaption .press.done .cap{border-color:var(--one)}
-#demoCaption .press.now .cap{background:#fff0b7;border-color:#fff0b7;color:#231b31;box-shadow:none;transform:translateY(2px)}
+#demoCaption .line{display:flex;flex-wrap:wrap;align-items:center;gap:7px 18px}
+#demoCaption .way{font-size:clamp(19px,2.6dvh,25px)}
+#demoCaption .caps{gap:7px 22px}
+#demoCaption .caps .press:not(:last-child):after{right:-15px}
+#demoCaption kbd{transition:transform .06s}
+#demoCaption kbd.done{box-shadow:inset 0 0 0 2px var(--one)}
+#demoCaption kbd.lit{background:#fff0b7;color:#231b31;box-shadow:0 0 14px #ffe08a;transform:translateY(2px) scale(1.06)}
+#demoCaption kbd.lit small{color:#231b31b0}
 #demoCaption strong{font-size:clamp(18px,1.75vw,27px);font-weight:870;letter-spacing:-.05em;line-height:1.2}
 #demoCaption .facts{display:flex;align-items:center;gap:13px;font:700 21px/1 var(--display);letter-spacing:0;white-space:nowrap}
 #demoCaption .facts small{font:600 13px/1 'Noto Sans KR Variable';letter-spacing:-.03em;color:var(--muted);margin-right:5px}
 #demoCaption .facts .level{font:680 13px/1 'Noto Sans KR Variable';letter-spacing:-.03em;padding:5px 8px;border-radius:5px;background:#ffffff14}
-#demoCaption p{margin-top:8px;font-size:clamp(14px,1.12vw,16.5px);line-height:1.5;color:#dcdae8;word-break:keep-all;max-width:68ch}
+#demoCaption p{margin-top:8px;font-size:clamp(14px,1.12vw,16.5px);line-height:1.5;color:#dcdae8;max-width:68ch}
 
-/* Touch pads have names on their buttons, not letters. */
-@media(hover:none) and (pointer:coarse),(max-width:820px) and (orientation:portrait){
-  .cap b{display:none}
-  .cap span{display:block}
-}
 @media(max-width:820px) and (orientation:portrait){
   .studying main{grid-template-rows:41% minmax(0,1fr)}
   .studying .scene{--strip:74px}
   #guide{border-left:0;border-top:1px solid var(--line)}
   #guide .page{padding-top:11px}
+  .contents{top:-11px}
   #demoCaption .sides em{font-size:12px;padding:0 9px}
   #demoCaption .strip{padding-block:7px}
   #demoCaption .line{gap:6px 10px}
-  #demoCaption .line .caps{order:1;width:100%;gap:4px 6px}
-  #demoCaption .cap{--cap:30px;padding:0 6px}
-  #demoCaption .press>em{font-size:12px}
+  #demoCaption .line>.caps{order:1;width:100%;gap:4px 16px}
+  #demoCaption .caps .press:not(:last-child):after{right:-11px}
+  #demoCaption .way{font-size:16px}
   /* A second row would hide the feet. */
-  #demoCaption .caps:has(>:nth-child(5)){gap:4px 5px}
-  #demoCaption .caps:has(>:nth-child(5)) .cap{--cap:25px;padding:0 4px;font-size:12px}
+  #demoCaption .caps:has(kbd:nth-of-type(6)),#demoCaption .caps:has(.press:nth-child(3)){flex-wrap:nowrap;overflow:hidden}
+  #demoCaption .caps:has(.press:nth-child(3)) .way{font-size:13px}
   #demoCaption strong{font-size:16px}
   #demoCaption .facts{font-size:17px;gap:10px}
   #demoCaption .facts small,#demoCaption .facts .level{font-size:12px}
   #demoCaption .facts .level{padding:0;background:none}
+  /* The row in the panel says it already. */
   #demoCaption p{display:none}
-  .table .row[aria-pressed=true]>small{display:block}
-  .ways:has([aria-pressed=true])+.why{display:block;margin-top:8px;font-size:13px}
 }
 @media(max-height:540px) and (orientation:landscape){
   .studying main{grid-template-columns:minmax(0,1fr) min(44vw,372px)}
   .studying .scene{--strip:78px}
   #demoCaption .strip{padding-block:6px}
-  #demoCaption .cap{--cap:28px;padding:0 7px}
+  #demoCaption .way{font-size:15px}
   #demoCaption .line{gap:5px 11px}
   #demoCaption strong{font-size:16px}
   #demoCaption .facts{font-size:17px;gap:10px}
   #demoCaption .facts small,#demoCaption .facts .level{font-size:12px}
-  #demoCaption p{margin-top:4px;font-size:13px;line-height:1.4}
+  #demoCaption p{margin-top:4px;font-size:13px;line-height:1.4;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .practice{height:38px;margin-block:8px}
 }

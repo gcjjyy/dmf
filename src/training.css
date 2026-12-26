@@ -7,13 +7,18 @@
 #drill .setup{display:grid;grid-template-columns:minmax(0,1fr) auto;padding-top:clamp(8px,1.4dvh,16px)}
 .setup>*{grid-column:1/-1}
 .setup h2:first-child{grid-column:1}
-#drill .choice+h2{margin-top:8px}
+#drill .repertoire+h2{margin-top:8px}
 .setup .close{display:none}
 .choice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:4px;border:1px solid var(--line);border-radius:9px;background:#10101d}
 .choice button{height:34px;font-size:14px;color:var(--muted);white-space:nowrap}
 .choice button:hover{color:var(--light)}
 .choice [aria-pressed=true]{color:#fff;background:#393a53}
-.cap.restart b{display:block}
+.restart{display:inline-grid;place-items:center;min-width:24px;height:24px;border:1px solid #44435b;border-radius:5px;background:#2a293e;font:700 15px/1 var(--display)}
+/* Which of his moves the partner repeats. */
+.repertoire{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.repertoire[hidden]{display:none}
+.repertoire button{height:30px;padding:0 9px;font-size:13px;color:#cfcee0;background:#26263d}
+.repertoire [aria-pressed=true]{color:#151727;background:var(--one)}
 .switch{justify-content:space-between;height:44px;margin-top:6px;font-size:14px;font-weight:640}
 .switch i{position:relative;width:42px;height:24px;border-radius:12px;background:#393a53;transition:background .15s}
 .switch i:after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--light);transition:transform .15s}
@@ -45,20 +50,19 @@
 .goals li>b{font-size:14px;font-weight:660;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .goals .long li{grid-template-columns:minmax(0,1fr) 20px;padding-block:5px}
 .goals .long .caps{grid-area:2/1/3/3}
-.goals .cap{--cap:22px;padding:0 4px}
+.goals .way{font-size:12.5px;font-weight:700}
 .goals li>i{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1.5px solid #44435b;color:transparent}
 .goals li>i svg{width:13px;height:13px;stroke-width:3.4}
 .goals li>i.done{background:#2f9e6c;border-color:#2f9e6c;color:#fff}
 
-/* What was pressed, on the floor in front of the fighters. It reads in the order
-   it was played, and what does not fit any more drops out on the left. */
-#inputs{position:absolute;inset:auto 0 clamp(6px,1.4dvh,14px);--cap:clamp(24px,3.4dvh,30px);height:calc(var(--cap) + 3px);margin:0;padding:0 8px;list-style:none;display:flex;flex-flow:row-reverse wrap;justify-content:center;gap:12px 6px;overflow:hidden;pointer-events:none}
-.drilling #skillCue,.drilling [data-input=touch] #skillCue{bottom:calc(max(5%,14px) + clamp(22px,4dvh,38px))}
-#inputs .press>i{color:#fff;text-shadow:0 1px 3px #100b2e}
-#inputs li:nth-child(2){opacity:.8}
-#inputs li:nth-child(3){opacity:.66}
-#inputs li:nth-child(n+4){opacity:.52}
-#inputs li:nth-child(n+6){opacity:.36}
+/* What was pressed, on the floor in front of the fighters. It reads in the order it
+   was played, and what does not fit any more drops out on the left. */
+#inputs{position:absolute;inset:auto 0 clamp(6px,1.4dvh,14px);height:2.7em;margin:0;padding:0 8px;list-style:none;display:flex;flex-flow:row-reverse nowrap;justify-content:center;align-items:end;gap:5px;overflow:hidden;font-size:clamp(14px,2.1dvh,18px);pointer-events:none}
+#inputs li{position:relative;flex-shrink:0}
+#inputs li.apart{margin-left:1.3em}
+#inputs b{position:absolute;right:0;bottom:calc(100% + 3px);padding:.12em .5em .18em;border-radius:.3em;background:#ffd44d;color:#231b31;font-size:.74em;font-weight:850;line-height:1.2;white-space:nowrap}
+#inputs li:nth-child(n+7){opacity:.62}
+#inputs li:nth-child(n+11){opacity:.38}
 
 /* A drill has no rounds. */
 .drilling .wins{display:none}
@@ -72,6 +76,8 @@
   #drill{position:absolute;z-index:4;top:0;right:0;bottom:var(--pad);width:var(--sheet);display:block;overflow:auto}
   #drill:not(.open){display:none}
   .drilling main:has(#drill.open) .scene{margin-right:var(--sheet)}
+  /* Beside the sheet there is no room for the name of the super move. */
+  .drilling main:has(#drill.open) .super :is(span,kbd){display:none}
   .setup .close{display:grid;grid-column:2;width:38px;height:34px;color:var(--muted)}
   #drill .goals{overflow:visible}
   /* The result stays in sight: at the end of the sheet, above the list once
@@ -94,14 +100,21 @@
   .setup .close{grid-column:3}
   .choice button{font-size:13px}
   .setup .choice:first-of-type{grid-template-columns:repeat(5,minmax(0,1fr))}
-  #drill .choice+h2{grid-column:1;height:44px;margin-top:6px;font-size:13px}
+  #drill .repertoire+h2{grid-column:1;height:44px;margin-top:6px;font-size:13px}
   .setup h2+.choice{grid-column:2/-1;margin-top:6px}
-  .cap.restart{display:none}
-  #inputs{--cap:23px;column-gap:4px}
+  .restart{display:none}
+  #inputs{font-size:13px;gap:3px}
 }
 @media(max-height:540px) and (orientation:landscape){
   /* The pad lies on the stage here, under the sheet it would be in the way. */
   .drilling main:has(#drill.open) [data-input=touch] #pad{display:none}
+  /* The result would take half of the sheet. */
+  #drill .last{min-height:0;padding-block:8px 9px;gap:5px}
+  #drill .last:has(.what){min-height:112px}
+}
+/* Beside the sheet of a small phone two names and the clock need the room of the faces. */
+@media(max-height:540px) and (max-width:740px) and (orientation:landscape){
+  .drilling main:has(#drill.open) .head{display:none}
 }
 @media(max-width:820px) and (orientation:portrait){
   .drilling main{--sheet:min(352px,41dvh)}
@@ -116,4 +129,4 @@
   #drill .last:has(.what){min-height:112px}
 }
 /* No keyboard, no key to restart with. */
-@media(hover:none) and (pointer:coarse){.cap.restart{display:none}}
+@media(hover:none) and (pointer:coarse){.restart{display:none}}

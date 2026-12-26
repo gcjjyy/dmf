@@ -11,7 +11,8 @@ import { groundY, limit } from './arena-roof.js'
 // the camera back. A fighter fills half of it.
 const close=3.5
 // The picture may slide down this far, or feet leave it at the bottom.
-const rise=72, ceiling=2
+export const rise=72
+const ceiling=2
 
 // The highest point of a jump, hair and hat included. Measured on the figure
 // itself the first time somebody is in a match.

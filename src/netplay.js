@@ -1,3 +1,5 @@
+import {everything} from './commands.js'
+
 // One seat in a match, the token comes from the lobby. Everything works over
 // HTTP. A WebSocket takes over as soon as one gets through, and comes back by
 // itself after it was lost.
@@ -189,7 +191,7 @@ export function connect({token,ws=true,onUpdate,onError}){
     // From simulation tick `tick` on these buttons are held. Returns the number
     // that a later `ack` refers to.
     input(next,tick){
-      if(!Number.isInteger(next)||next<0||next>2047||next===mask)return last
+      if(!Number.isInteger(next)||next<0||next>everything||next===mask)return last
       const number=change(next,Number.isSafeInteger(tick)&&tick>0?tick:0)
       send()
       return number

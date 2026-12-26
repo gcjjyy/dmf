@@ -1,5 +1,6 @@
 import { combatPose } from './combat.js'
-import { cadence, clips, strikes, skills } from './arsenal.js'
+import { cadence, clips, strikes } from './arsenal.js'
+import { skillOf } from './kits.js'
 import { pose } from './motion.js'
 import { physique } from './physique.js'
 import { reaction, between } from './reactions.js'
@@ -52,7 +53,7 @@ function sample(f,rival,scene){
 // before their first active frame, falls continue the motion they came from.
 const settle={hurt:2,air:3,down:2,held:4,ko:4,idle:8,walk:6,rise:4}
 const guarded=9, introduction=120
-const airborne=new Set(['air','held','ko','down','jump','airpunch','airkick'])
+const airborne=new Set(['air','held','ko','down','jump',...Object.keys(strikes).filter(id=>strikes[id].air)])
 
 // The limbs that are striking right now, from just before the first active
 // frame until just after the last.
@@ -62,11 +63,9 @@ function striking(f){
     const {limb,active:[first,last]}=clips[f.move]
     return f.frame>=first-3&&f.frame<=last+3?[limb]:[]
   }
-  if(f.move!=='special')return []
-  const limbs=skills[f.id].pulses.filter(([start,,,limb])=>typeof limb==='string'&&f.frame>=start-3&&f.frame<=start+7).map(row=>row[3])
-  return f.id===12&&limbs.length?['leftHand','rightHand']:limbs
+  return (skillOf(f)?.hits||[]).filter(({limb,at,to})=>limb&&f.frame>=at-3&&f.frame<=to+3).flatMap(({limb})=>limb)
 }
-const crouched=new Set(['squat','body','lowkick','sweep'])
+const crouched=new Set(['squat','body','dig','toe','lowkick','sweep'])
 // A blow stops at the body it meets. The rules let a limb pass through so that
 // nobody is immune at close range, the picture should not show it.
 function stopAtBody(p,f,rival){
@@ -98,7 +97,7 @@ export function animator(){
     // Online play rewinds a few ticks now and then. That is not a new scene.
     if(f.id!==character||tick<previous-12||tick-previous>12)last=from=null
     const reversed=f.move==='walk'&&last?.move==='walk'&&f.dir!==last.dir
-    if(last&&(last.move!==f.move||last.serial!==f.serial||reversed||f.move==='hurt'&&f.frame<last.frame)){
+    if(last&&(last.move!==f.move||last.serial!==f.serial||reversed||(f.move==='hurt'||f.move==='held')&&f.frame<last.frame)){
       from=last.pose
       begin=reversed?tick:tick-Math.max(0,f.frame-1)
     }

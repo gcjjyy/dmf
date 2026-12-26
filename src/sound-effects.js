@@ -2,14 +2,15 @@
 // a snap, a smack in the middle of the range, a knock and a thump. Weight moves
 // energy downwards and lengthens it, it does not just turn up the volume.
 import {pitch} from './sound-voice.js'
-import {skills} from './arsenal.js'
+import {airborne,crouching,kicks} from './arsenal.js'
 
-const kicks=new Set(['front','high','lowkick','sweep','airkick'])
-export const kindOf=move=>kicks.has(move)?'kick':move==='toss'?'slam':'punch'
-// The same for a blow of a signature move, by the part that lands it.
-export const limbOf=(id,power)=>{
-  const {pulses,throws}=skills[id],part=pulses.at(power>1?-1:0)[3]
-  return throws&&power>1?'slam':String(part).endsWith('Foot')?'kick':'punch'
+const legs=new Set(kicks.flatMap(name=>[name,crouching[name],airborne[name]]))
+export const kindOf=move=>legs.has(move)?'kick':move==='toss'?'slam':'punch'
+// The same for a blow of somebody's own: by the part of the body that lands it,
+// and like a whole body if he lets go of the one he has been holding.
+export const limbOf=(skill,power)=>{
+  const hits=skill?.hits||[],hit=hits.at(power>1?-1:0)
+  return hit?.held&&power>1&&skill.carry?.style!=='stand'?'slam':String([hit?.limb||''].flat().at(-1)).endsWith('Foot')?'kick':'punch'
 }
 // Partials that are no harmonics of each other: [ratio, share, life].
 export const plate=[[1],[1.52,.8,.8],[2.27,.7,.6],[3.11,.5,.45],[4.63,.35,.3]]
@@ -85,22 +86,6 @@ function slam(v,power=2){
   v.crumbs(big?14:7,{at:.05,over:.34,low:1700,high:4800,q:5,length:.035,level:big?.3:.18})
 }
 
-// What a signature move leaves on the body it strikes, by fighter.
-const marks=[null,
-  v=>v.tone(1318,{to:1976,over:.02,type:'square',at:.02,length:.12,level:.07}),
-  v=>v.ring(330,plate,{length:.3,level:.12}),
-  v=>v.fm(880,{ratio:1.5,index:2,at:.015,length:.3,level:.11}),
-  v=>v.ring(2350,glass,{at:.012,length:.45,level:.08}),
-  v=>v.air(5200,{q:1.4,at:.01,length:.09,level:.25}),
-  v=>v.ring(392,[[1],[2.71,.6,.8],[5.15,.3,.5]],{length:.9,level:.13}),
-  v=>v.tone(240,{to:620,over:.09,at:.02,length:.2,level:.2,type:'triangle'}),
-  v=>v.crumbs(12,{over:.22,low:2600,high:7000,q:6,length:.02,level:.45}),
-  v=>v.air(1900,{to:700,at:.01,q:2.5,length:.16,level:.24}),
-  v=>v.ring(1046,plate,{at:.01,length:.25,level:.1}),
-  v=>v.air(6400,{type:'highpass',at:.03,length:.16,level:.12}),
-  v=>v.crumbs(12,{at:.01,over:.32,low:500,high:1900,q:3,length:.05,level:.45}),
-]
-
 // Hz at the start, at contact and after it, width, seconds of tail, edge.
 const swishes={
   punch:[[1100,2700,1300,1.5,.07,.4],[760,2000,900,1.3,.11,.34],[480,1450,560,1.1,.17,.28]],
@@ -112,7 +97,6 @@ export const cues={
     if(kind==='slam')slam(v,power)
     else (kind==='kick'?kick:punch)[power](v)
   },
-  mark(v,{skill}){marks[skill](v)},
   // The opponent was caught in the middle of an attack.
   counter(v){
     v.ring(1870,blade,{at:.008,length:.4,level:.12})
@@ -158,6 +142,45 @@ export const cues={
     v.ring(1042,blade,{at:.03,length:.5,level:.09})
     v.tone(230,{to:104,length:.16,level:.3})
     v.air(900,{swell:.12,at:.05,via:2600,to:1200,q:1.5,length:.2,level:.3})
+  },
+  // The match stands still: everything is drawn in, then it breaks loose. `lead`
+  // is how long the picture waits.
+  super(v,{root=40,lead=.72}){
+    const hot=v.crush(3,.34,120,v.sweep('lowpass',700,{to:5200,over:lead}))
+    v.ring(pitch(root+31),blade,{attack:.002,length:.9,level:.16})
+    v.air(5600,{type:'highpass',length:.5,level:.34,attack:.001})
+    v.tone(110,{to:38,length:.6,level:.32})
+    for(const [step,share] of [[0,1],[7,.8],[12,.8],[12.09,.7]])
+      v.tone(pitch(root+step),{to:pitch(root+step+12),over:lead,type:'sawtooth',swell:lead,length:.16,level:.2*share},hot)
+    v.air(600,{via:5200,to:2600,swell:lead,q:.7,length:.3,level:.5})
+    v.crumbs(10,{at:lead*.35,over:lead*.6,low:2600,high:7200,q:7,length:.03,level:.3,early:.6})
+  },
+  // Two shots have met.
+  clash(v){
+    v.air(2600,{to:700,q:.7,length:.18,level:.9,attack:.001})
+    v.ring(1240,blade,{length:.4,level:.12});v.ring(880,blade,{at:.025,length:.4,level:.12})
+    v.tone(170,{to:52,length:.24,level:.32})
+  },
+  // A shot has run its course.
+  fade(v){v.air(1900,{to:600,q:1.2,length:.12,level:.4})},
+  // Gone, and there again.
+  warp(v){
+    v.air(700,{via:3400,to:500,q:2,swell:.09,length:.14,level:.6})
+    v.tone(880,{to:196,over:.09,type:'triangle',length:.08,level:.24})
+    v.tone(196,{to:784,at:.10,over:.07,type:'triangle',length:.10,level:.24})
+  },
+  heal(v,{root=40}){
+    for(const [i,step] of [43,48,52,55].entries())v.ring(pitch(root+step),glass,{at:i*.05,attack:.004,length:i===3?.5:.2,level:.2})
+  },
+  reflect(v){
+    v.ring(980,blade,{length:.5,level:.18,to:1460,over:.09})
+    v.air(1500,{via:5200,to:2400,q:1.2,swell:.05,length:.14,level:.5})
+    v.tone(260,{to:520,over:.07,type:'triangle',length:.12,level:.3})
+  },
+  swallow(v){
+    v.air(2600,{to:420,q:2,swell:.08,length:.10,level:.6})
+    v.tone(620,{to:150,over:.12,type:'triangle',length:.12,level:.34})
+    v.tone(150,{to:240,at:.13,length:.12,level:.3})
   },
   armor(v,{power=0}){
     v.ring(352,plate,{length:.3,level:.24})
@@ -298,10 +321,6 @@ export const cues={
     for(const [i,step] of [36,43,48].entries())
       v.ring(pitch(root+step),glass,{at:i*.055,attack:.003,length:i===2?.5:.16,level:.26})
     v.air(2400,{via:7000,to:5200,swell:.13,q:1.4,length:.22,level:.25})
-  },
-  deny(v){
-    for(const at of [0,.085])v.tone(330,{to:294,at,type:'square',attack:.003,hold:.025,length:.05,level:.3})
-    v.air(900,{q:1.2,length:.05,level:.3})
   },
   move(v){
     v.fm(1318.5,{ratio:3,index:.9,fade:.04,attack:.003,length:.12,level:.4})

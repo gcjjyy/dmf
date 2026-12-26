@@ -2,7 +2,7 @@ import './battle.css'
 import './lobby.css'
 import './guide.css'
 import './training.css'
-import {createElement, Users, LogOut, Volume2, VolumeX, Pause, Maximize, Minimize, Zap, Shield, Bot, Globe, BookOpen, Target, SlidersHorizontal, X, ArrowRight, ArrowLeft, ArrowUp, ArrowDown} from 'lucide'
+import {createElement, Users, LogOut, Volume2, VolumeX, Pause, Maximize, Minimize, Bot, Globe, BookOpen, Target, SlidersHorizontal, X, ArrowRight, ArrowLeft, ArrowUp, ArrowDown} from 'lucide'
 import {arena} from './arena.js'
 import {createMatch,stepMatch} from './combat.js'
 import {cpuInput} from './cpu.js'
@@ -14,15 +14,16 @@ import {connect} from './netplay.js'
 import {pacer,snapshot as keep,tween} from './pace.js'
 import {createPredictor} from './predict.js'
 import {roster,fighterId} from './roster.js'
-import {techniques} from './techniques.js'
+import {movelist} from './movelist.js'
+import {wordsOf} from './kits/shows.js'
+import {typeset} from './arena-brushes.js'
 import {cue,demonstrate,listen,music,ring,soundOn,soundPanel} from './impact.js'
 import {createLobby} from './lobby.js'
-import {guardNote} from './guide.js'
 import {createGuidePanel} from './guide-panel.js'
 import {createTrainingPanel} from './training-panel.js'
 
 const $=id=>document.getElementById(id)
-const icons={Users,LogOut,Volume2,VolumeX,Pause,Maximize,Minimize,Zap,Shield,Bot,Globe,BookOpen,Target,SlidersHorizontal,X,ArrowRight,ArrowLeft,ArrowUp,ArrowDown}
+const icons={Users,LogOut,Volume2,VolumeX,Pause,Maximize,Minimize,Bot,Globe,BookOpen,Target,SlidersHorizontal,X,ArrowRight,ArrowLeft,ArrowUp,ArrowDown}
 const icon=name=>createElement(icons[name],{'aria-hidden':'true'})
 document.querySelectorAll('[data-icon]').forEach(el=>el.replaceWith(icon(el.dataset.icon)))
 const press=(element,value)=>element.setAttribute('aria-pressed',value)
@@ -105,11 +106,10 @@ function updatePicker(){
     button.lastChild.textContent=me&&them?'VS':me?'1P':them?rival:''
     press(button,picks[picker]===i+1)
   })
-  const id=picks[picker],tech=techniques[id-1]
-  $('skill').textContent=tech.name
-  $('skillDesc').textContent=tech.description
-  $('guardName').textContent=tech.guard
-  $('guardDesc').textContent=guardNote(id)
+  if($('movesInfo').dataset.id!==String(picks[picker])){
+    $('movesInfo').dataset.id=picks[picker]
+    $('moveList').replaceChildren(movelist(picks[picker],{texts:false}))
+  }
   $('gallery').href='/roster.html?fighter='+picks[0]
 }
 $('p1').onclick=()=>{picker=0;updatePicker()}
@@ -156,7 +156,11 @@ function dialog(tag,title,desc,yes,callback,back='캐릭터 선택'){
   $('confirm').textContent=yes||''
   $('confirm').disabled=false
   $('confirm').onclick=callback
+  $('ownMoves').hidden=true
 }
+// The words a move throws on the stage are drawn letter by letter. Ask for their font
+// before the fight needs it.
+const letters=()=>typeset(match.fighters.flatMap(({id})=>wordsOf(id)))
 const looks={lobby:'lobby',guide:'studying',training:'playing drilling'}
 function close(){
   $('overlay').hidden=true
@@ -195,6 +199,8 @@ function linkState(text=''){
 }
 function lobby(){
   net?.close();net=network=players=null
+  // Out of a match one chooses for oneself again. The guide was only a look aside.
+  if(mode!=='guide')picker=0
   setMode('lobby')
   updatePicker()
   match=createMatch(...picks)
@@ -204,11 +210,13 @@ function beginLocal(){
   seat=0
   match=createMatch(...picks)
   setMode('cpu')
+  letters()
 }
 function beginTraining(){
   seat=0
   setMode('training')
   match=room.begin(...picks)
+  letters()
 }
 function study(id=picks[picker]){
   setMode('guide')
@@ -224,6 +232,7 @@ function beginOnline(found){
   setMode('online')
   match=createMatch(...players.map(p=>p.fighter))
   match.phase='select'
+  letters()
   $('versus').hidden=false
   $('hud').hidden=$('pad').hidden=true
   players.forEach((p,i)=>card(i,i+1+'P'+(i===seat?' · 나':''),p.name,name(p.fighter)+' · '+record(p)))
@@ -310,7 +319,7 @@ function start(){
   if(way==='online'&&(people.state==='waiting'||people.asking))return go()
   // Before the very first fight stands a card with the keys. Online it comes
   // before the search or the challenge, because the opponent would not wait.
-  primer(document.body,go)
+  primer(document.body,go,picks[0])
 }
 $('start').onclick=start
 $('study').onclick=$('studyMore').onclick=()=>study()
@@ -325,6 +334,9 @@ function pause(){
   if(paused){resume();return}
   paused=true
   dialog('PAUSE','일시 정지',touch.matches?'계속하기를 누르면 이어집니다.':'Esc나 Enter를 누르면 이어집니다.','계속하기',resume)
+  // The arrows point at the opponent, as on the stage behind the dialog.
+  $('ownMoves').replaceChildren(movelist(match.fighters[seat].id,{face:match.fighters[seat].face,texts:false}))
+  $('ownMoves').hidden=false
 }
 $('pause').onclick=pause
 // Online matches do not pause, and walking out counts. Ask first.
@@ -359,31 +371,59 @@ $('mixer').append(soundPanel())
 $('sound').onclick=()=>openMixer($('mixer').hidden)
 window.addEventListener('soundchange',showSound)
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#mixer,#sound'))openMixer(false)},true)
-// A slider that keeps the focus would also keep the arrow keys and Space.
+// A slider that keeps the focus would also keep the arrow keys.
 $('mixer').addEventListener('pointerup',()=>setTimeout(()=>document.activeElement?.blur()))
+// A button up there that was clicked would keep Space and Enter, and leave the full screen
+// in the middle of a match. Tab still leads to it.
+document.querySelector('header').onmousedown=e=>e.preventDefault()
 // Every button answers: a step, a yes or a way back. The pad has its own sounds.
 document.addEventListener('click',e=>{
   const button=e.target.closest('button')
   if(button&&!$('pad').contains(button))
     cue(button.matches('.accent')?'confirm':button.matches('#back,#exit,.close,.exit')?'back':'move')
 },true)
-// Everything works without a mouse: the arrow keys walk through the fighters,
-// Enter goes on to the next choice and answers dialogs. Space is a fighting
-// key, a hand still hammering it must not press a button that just appeared.
+// Everything works without a mouse: the arrow keys walk through the fighters and past
+// them to whatever stands above and below, Enter goes on to the next choice and answers
+// dialogs. `reached` is where the arrows have come to outside of the fighters.
+let reached=null
+function reach(button){
+  reached=button
+  button.focus({focusVisible:true})
+}
+function walk(across,down){
+  const at=document.activeElement,grid=$('choices')
+  const rows=[document.querySelector('.modes'),$('sides'),grid,$('difficulty'),$('start')].filter(row=>row.offsetWidth)
+  const row=at===reached&&rows.find(row=>row.contains(at))||grid
+  let next
+  if(row===grid)next=selectors[picks[picker]-1+(across||down*getComputedStyle(grid).gridTemplateColumns.split(' ').length)]
+  else if(across){
+    const list=[...row.querySelectorAll('button')]
+    next=list[list.indexOf(at)+across]
+  }
+  if(next){
+    next.click()
+    return reach(next)
+  }
+  const other=down&&rows[rows.indexOf(row)+down]
+  if(other)reach(other===grid?selectors[picks[picker]-1]:other.querySelector('[aria-pressed=true]')||other)
+}
 document.addEventListener('keydown',e=>{
   if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.defaultPrevented)return
-  const at=document.activeElement
+  const at=document.activeElement,arrow={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
   if(!$('overlay').hidden){
-    if(at!==document.body||e.repeat||e.key!=='Enter'||performance.now()-opened<400)return
+    if(e.repeat||performance.now()-opened<400)return
+    const answers=[$('back'),$('confirm')].filter(button=>!button.hidden)
+    // Enter means the last one of them unless the arrows have been to another.
+    const chosen=answers.includes(at)?answers.indexOf(at):answers.length-1
+    if(arrow)answers[chosen+arrow[0]+arrow[1]]?.focus({focusVisible:true})
+    else if(at===document.body&&e.key==='Enter')answers[chosen]?.click()
+    else return
     e.preventDefault()
-    const button=$('confirm').hidden?$('back'):$('confirm')
-    button.click()
   }else if(mode==='lobby'&&!$('profile').open&&!at.closest('#people,#entry,#invite')){
-    const columns=getComputedStyle($('choices')).gridTemplateColumns.split(' ').length
-    const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[e.key]
-    const next=selectors[picks[picker]-1+step]
-    if(step)e.preventDefault()
-    if(next){next.click();next.focus()}
+    if(arrow){
+      e.preventDefault()
+      walk(...arrow)
+    }
     // Enter on any other button means that button.
     if(e.key!=='Enter'||e.repeat||at!==document.body&&at!==selectors[picks[picker]-1])return
     e.preventDefault()
@@ -433,8 +473,9 @@ function animate(now){
   }else if(mode==='training'||mode==='cpu'){
     if(!paused&&!finished)for(let n=pace.ticks(dt);n&&match.phase!=='over';n--){
       before=keep(match)
-      if(mode==='training')match=room.step(pad.take())
-      else stepMatch(match,[pad.take(),cpuInput(match,difficulty)])
+      const mine=pad.take(n)
+      if(mode==='training')match=room.step(mine)
+      else stepMatch(match,[mine,cpuInput(match,difficulty)])
     }
     // Also while nothing moves: a canvas that changes its size comes back empty.
     stage.show(tween(before,match,pace.share),paused?0:dt)
@@ -457,7 +498,7 @@ function animate(now){
   }
 }
 const people=createLobby({
-  portrait,cue:ring,fighter:()=>picks[0],ready:go=>primer(document.body,go),onMatch:beginOnline,
+  portrait,cue:ring,fighter:()=>picks[0],ready:go=>primer(document.body,go,picks[0]),onMatch:beginOnline,
   onUpdate(){
     if(mode==='lobby')updatePicker()
     if(mode!=='online')linkState()

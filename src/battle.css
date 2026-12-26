@@ -10,7 +10,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--two);outline-offset
 button:disabled{opacity:.55;cursor:default}
 [hidden]{display:none!important}
 svg{display:block;width:19px;height:19px}
-header,.brand,nav,.modes,.picker-title,#sides,#difficulty,#difficulty>div,#movesInfo,#movesInfo b,.choices{display:flex;align-items:center}
+header,.brand,nav,.modes,.picker-title,#sides,#difficulty,#difficulty>div,#movesInfo,.choices{display:flex;align-items:center}
 header{height:var(--head);padding:0 var(--g);background:#10111f;border-bottom:1px solid #ffffff18;gap:20px}
 .brand{gap:16px}
 .logo{width:104px;height:auto;overflow:visible}
@@ -39,16 +39,14 @@ main{height:calc(100dvh - var(--head));display:grid;grid-template-columns:minmax
 .matchcard h2{font-size:clamp(28px,min(3.45vw,5.9dvh),62px);font-weight:900;letter-spacing:-.06em;transform:skew(-8deg);margin:6px 0}
 .matchcard p{font-size:clamp(12px,1.04vw,18px);font-weight:580;color:#e2deef}
 #versus strong{position:absolute;top:17%;left:50%;transform:translateX(-50%);font:italic 900 clamp(55px,6.5vw,105px)/1 var(--display);letter-spacing:-.05em;color:#fff3ce;text-shadow:3px 4px #ed4c3c,5px 6px #20162a}
-#movesInfo{padding:clamp(15px,2.4dvh,33px) var(--g);gap:var(--g);background:var(--bg);border-top:1px solid var(--line);min-height:105px}
-#movesInfo section{flex:1;align-self:stretch}
-#movesInfo section+section{padding-left:var(--g);border-left:1px solid var(--line)}
-#movesInfo b{gap:7px;font-size:clamp(15px,1.26vw,21px);font-weight:800}
-#movesInfo p{color:var(--muted);font-size:clamp(12px,.96vw,16px);word-break:keep-all;margin-top:6px}
-#movesInfo svg{color:#ff7445;fill:currentColor}
-#movesInfo section{position:relative}
-#studyMore{position:absolute;top:-5px;right:var(--g);height:34px;padding:0 13px;background:#24243a;border:1px solid #ffffff0a;font-size:13px;white-space:nowrap}
+/* The moves of the fighter who was picked last, in two rows below the stage. */
+#movesInfo{padding:clamp(10px,1.7dvh,20px) var(--g);gap:14px;background:var(--bg);border-top:1px solid var(--line);min-height:105px}
+#moveList{flex:1;min-width:0}
+#moveList .movelist{display:flex;flex-wrap:wrap;gap:7px;font-size:clamp(13px,1vw,16px)}
+#moveList li{display:flex;flex-shrink:0;gap:.65em;padding:.3em .55em .36em .65em;white-space:nowrap}
+#moveList .way{flex-wrap:nowrap}
+#studyMore{flex-shrink:0;height:38px;padding:0 14px;background:#24243a;border:1px solid #ffffff0a;font-size:13px;white-space:nowrap}
 #studyMore:hover{filter:brightness(1.26)}
-#movesInfo section+section svg{color:#6bdaff;fill:none}
 #picker{background:#191929;display:flex;flex-direction:column;gap:clamp(11px,2.1dvh,25px);padding:var(--g);border-left:1px solid var(--line);min-height:0;overflow:auto;scrollbar-width:thin}
 .modes,#difficulty>div,#sides{border:1px solid var(--line);padding:4px;border-radius:9px;background:#10101d;gap:2px}
 .modes button,#sides button,#difficulty button{flex:1;white-space:nowrap;font-size:14px;height:38px;color:var(--muted);transition:background .16s,color .16s}
@@ -85,19 +83,24 @@ main{height:calc(100dvh - var(--head));display:grid;grid-template-columns:minmax
 #versus p,.matchcard h2{overflow-wrap:anywhere}
 .playing main{grid-template-columns:100%}
 #overlay{position:absolute;inset:0;display:grid;place-items:center;background:#0e0a1c96;backdrop-filter:blur(4px);z-index:5;pointer-events:auto;padding:12px;overflow:auto}
-#overlay section{max-width:450px;width:100%;background:#1b1a30;border:1px solid #ffffff26;box-shadow:0 12px 52px #09071977;border-radius:14px;padding:clamp(20px,3vw,38px);text-align:center}
+#overlay section{max-width:450px;width:100%;background:#1b1a30;border:1px solid #ffffff26;box-shadow:0 12px 52px #09071977;border-radius:14px;padding:clamp(20px,3vw,38px);text-align:center;word-break:keep-all;text-wrap:balance}
 #tagline{font:italic 900 21px var(--display);letter-spacing:.055em;color:#ff764c}
 #message{font-weight:890;font-size:clamp(24px,3.4vw,42px);line-height:1.3;margin:7px 0;letter-spacing:-.06em}
-#detail{font-size:15px;color:#d5d3e5;white-space:pre-line;word-break:keep-all}
+#detail{font-size:15px;color:#d5d3e5;white-space:pre-line}
 .choices{gap:9px;margin-top:22px}
-.choices button{flex:1;height:46px;background:#393951;font-size:15px}
+.choices button{flex:1;height:46px;background:#393951;font-size:15px;line-height:1.25}
 .choices button.accent{background:var(--one)}
+/* While the match waits there is time to look a move up. */
+/* Only the list of moves scrolls, the buttons below it are always in sight. */
+#overlay:has(#ownMoves:not([hidden])){grid-template-rows:minmax(0,1fr)}
+#overlay section:has(#ownMoves:not([hidden])){display:flex;flex-direction:column;max-width:560px;max-height:100%}
+#ownMoves{flex:0 1 auto;min-height:0;margin-top:16px;overflow:auto;scrollbar-width:thin;font-size:15px}
 @media(max-height:740px){
   :root{--g:16px}
   #picker{gap:11px}
   #choices{min-height:288px}
   .modes button{height:32px}
-  #movesInfo{min-height:86px;padding-block:14px}
+  #movesInfo{min-height:86px;padding-block:9px}
 }
 @media(max-width:1010px){
   :root{--g:15px}
@@ -113,7 +116,6 @@ main{height:calc(100dvh - var(--head));display:grid;grid-template-columns:minmax
   nav{gap:5px}
   #study span,#gallery span,#drillToggle span{display:none}
   #study,#gallery{width:32px}
-  #studyMore{top:-7px;right:0;height:34px;background:none;border:0;padding:0 8px;color:var(--muted)}
   main{grid-template-columns:100%;grid-template-rows:43% minmax(0,1fr)}
   #picker{gap:9px;padding:10px var(--g) max(13px,env(safe-area-inset-bottom));border:0}
   .picker-title h1{font-size:15px}
@@ -129,17 +131,18 @@ main{height:calc(100dvh - var(--head));display:grid;grid-template-columns:minmax
   .matchcard h2{font-size:21px;margin:3px 0}
   .matchcard em{font-size:14px;padding:1px 8px;min-width:42px}
   .matchcard p{display:none}
-  #movesInfo{gap:12px;padding:8px var(--g);min-height:45px}
-  #movesInfo p{display:none}
-  #movesInfo b{font-size:13px}
-  #movesInfo svg{width:15px;height:15px}
+  /* One row that can be pushed aside with a finger. */
+  #movesInfo{gap:8px;padding:6px 0 6px var(--g);min-height:45px}
+  #moveList .movelist{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px;font-size:12.5px}
+  #studyMore{height:32px;padding:0 11px;margin-right:var(--g)}
   .playing main{grid-template-rows:100%}
   #linkState{font-size:10px}
 }
 @media(max-height:740px) and (orientation:portrait){
   #picker{gap:6px;padding-top:6px}
   main{grid-template-rows:40% minmax(0,1fr)}
-  #movesInfo{min-height:31px;padding-block:4px}
+  #movesInfo{min-height:31px;padding-block:3px}
+  #studyMore{height:27px}
   #choices{min-height:155px;--bar:18px}
   .modes,#sides,#difficulty>div{padding:2px}
   #start{height:36px}
@@ -150,10 +153,12 @@ main{height:calc(100dvh - var(--head));display:grid;grid-template-columns:minmax
   .brand span{font-size:15px}
   main{grid-template-columns:minmax(0,1fr) min(38vw,325px)}
   nav button,nav a{height:28px;font-size:12px}
-  #movesInfo p,.matchcard p{display:none}
-  #movesInfo{min-height:37px;padding-block:6px}
-  #movesInfo b{font-size:12px}
-  .matchcard h2{font-size:20px;margin:3px 0}
+  .matchcard p{display:none}
+  #movesInfo{gap:7px;padding:4px 0 4px var(--g);min-height:37px}
+  #moveList .movelist{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:5px;font-size:12px}
+  #studyMore{height:27px;padding:0 10px;margin-right:var(--g)}
+  .matchcard h2{font-size:clamp(15px,2.5vw,20px);margin:3px 0}
+  #versus strong{font-size:clamp(38px,6.5vw,55px)}
   #picker{gap:6px;padding:7px}
   #choices{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));--bar:17px;min-height:150px;gap:5px}
   #choices span{font-size:10px}
@@ -166,6 +171,21 @@ main{height:calc(100dvh - var(--head));display:grid;grid-template-columns:minmax
   #start{height:30px;font-size:13px}
   #overlay section{padding:12px}
   .choices{margin-top:8px}
+  .choices button{height:38px}
+  /* The buttons stay in sight, the moves above them can be pushed up. */
+  #ownMoves{margin-top:8px;font-size:13px}
+  #overlay section:has(#ownMoves:not([hidden])) :is(#tagline,#detail){display:none}
+  #message{font-size:21px;margin:0}
 }
 .immersive:not(:fullscreen) header{height:36px}
 .immersive:not(:fullscreen) main{height:calc(100dvh - 36px)}
+@media(orientation:portrait) and (max-height:760px){
+  #overlay section:has(#ownMoves:not([hidden])){padding:14px}
+  #overlay section:has(#ownMoves:not([hidden])) :is(#tagline,#detail){display:none}
+  #ownMoves{margin-top:10px;font-size:14px}
+}
+/* With the bars of a browser there is room for the moves or for a big title. */
+@media(orientation:portrait) and (max-height:600px){
+  #overlay section:has(#ownMoves:not([hidden])) #message{font-size:21px;margin:0}
+  #overlay section:has(#ownMoves:not([hidden])) .choices{margin-top:10px}
+}

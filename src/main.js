@@ -1,8 +1,7 @@
 import './styles.css'
 import {createElement,Keyboard,RotateCcw,Maximize,Minimize,Orbit,Mouse,Bone,Crosshair,StepBack,StepForward,Pause,Play,Repeat2,Users,Swords,X} from 'lucide'
 import {stage} from './stage'
-import {movesFor,specialMove} from './motion'
-import {techniques} from './techniques'
+import {showcase} from './showcase'
 import {roster,fighterId} from "./roster"
 import {pictogram} from './icons'
 
@@ -12,9 +11,8 @@ const icon=name=>createElement(symbols[name],{'aria-hidden':'true'})
 document.querySelectorAll('[data-icon]').forEach(el=>el.replaceWith(icon(el.dataset.icon)))
 const pad=n=>String(n).padStart(2,'0')
 const character=fighterId(location.href)
-const moves=[...movesFor(character)]
+const moves=showcase(character)
 if(character){
-  moves.push({...specialMove,name:techniques[character-1].name})
   $('battle').href='/?fighter='+character
   $('specialKey').hidden=false
   $("roster").href+="?fighter="+character
@@ -36,12 +34,12 @@ try{
   console.error(err)
 }
 
-const buttons=moves.map(({name,id},i)=>{
+const buttons=moves.map(({name,id,own,command},i)=>{
   const b=document.createElement('button')
-  const key=(i+1)%10
-  if(id==='special')b.className='special'
-  b.innerHTML='<em aria-hidden="true">'+key+'</em>'+pictogram(id)+'<span>'+(id==='special'?'전용기 · ':'')+name+'</span>'
-  b.title=name+' ('+key+')'
+  const key=own?'':(i+1)%10
+  if(command)b.className=command.length>20?'special long':'special'
+  b.innerHTML='<em aria-hidden="true">'+key+'</em>'+(command?'':pictogram(id))+'<span>'+name+'</span>'+(command?'<small>'+command+'</small>':'')
+  b.title=name+(own?'':' ('+key+')')
   b.onclick=()=>select(i)
   $('motions').append(b)
   return b
@@ -77,8 +75,13 @@ function select(i){
   buttons.forEach((el,k)=>setPressed(el,k===index))
   $('number').textContent=pad(i+1)
   $('title').textContent=name
-  $('title').classList.toggle('technique',current().id==='special')
+  $('title').classList.toggle('technique',!!current().command)
   if(character)$('roster').href='/roster.html?fighter='+character+'&move='+current().id
+  // The address keeps it for whoever loads the page again or passes it on.
+  const url=new URL(location.href)
+  if(index)url.searchParams.set('move',current().id)
+  else url.searchParams.delete('move')
+  if(url.href!==location.href)history.replaceState(null,'',url)
   $('total').textContent=pad(frames)
   $('scrub').max=frames
   $('active').hidden=$('window').hidden=!active
@@ -185,7 +188,11 @@ window.addEventListener('keydown',e=>{
     if(!e.repeat)play(!playing)
   } else if(!e.repeat){
     if(/^(Digit|Numpad)[1-9]$/.test(e.code)) select(Number(e.code.at(-1))-1)
-    if(character&&/^(Digit|Numpad)0$/.test(e.code))select(moves.length-1)
+    // Zero walks through what is his own.
+    if(character&&/^(Digit|Numpad)0$/.test(e.code)){
+      const first=moves.findIndex(({command})=>command)
+      select(index<first||index===moves.length-1?first:index+1)
+    }
     if(shortcuts[e.code])$(shortcuts[e.code]).click()
   }
 })

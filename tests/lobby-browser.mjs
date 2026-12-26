@@ -9,7 +9,7 @@ import {once} from 'node:events'
 import {WebSocket} from 'ws'
 import {roster} from '../src/roster.js'
 import {version} from '../tools/version.mjs'
-import {host} from './host.mjs'
+import {host,patience} from './host.mjs'
 
 let skipped=0
 const own=await host({cost:{N:1024,r:8,p:1},clock:()=>performance.now()+skipped,
@@ -55,13 +55,13 @@ async function open(who,{size='1280x720',touch=false,sockets=true,clock=false,no
   const context=await browser.newContext({viewport:{width,height},isMobile:touch,hasTouch:touch})
   if(who)await context.addCookies([{name:'dmf',value:who.cookie.slice(4),url:own.url}])
   const page=await context.newPage(),wires=new Set(),net=page.net={cut:false,sockets,stub,asked:[],doomed:{}}
-  page.setDefaultTimeout(15_000)
+  page.setDefaultTimeout(15000*patience)
   // The first visit waits for Vite to compile everything, long on a busy machine.
   page.setDefaultNavigationTimeout(60000)
   page.on('pageerror',e=>errors.push(e.message))
   if(clock)await page.clock.install()
   await page.addInitScript(novice=>{
-    if(!novice)localStorage.setItem('dmf.primer','1')
+    if(!novice)localStorage.setItem('dmf.primer.2','1')
     // The stage is not the subject here, and software draws it slowly.
     window.requestAnimationFrame=draw=>setTimeout(()=>draw(performance.now()),150)
   },novice)

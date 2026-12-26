@@ -4,9 +4,10 @@
 // ground the fighter covered since. Nothing is remembered from the images that
 // were shown, so a rewind cannot tear it.
 import { Group, Vector3 } from 'three'
-import { clips, hop, skills, soar, strikes, traits } from './arsenal.js'
+import { clips, hop, soar, strikes, traits } from './arsenal.js'
 import { combatPose } from './combat.js'
 import { fighter } from './fighter.js'
+import { skillOf } from './kits.js'
 import { physique } from './physique.js'
 import { clamp, smooth } from './arena-paint.js'
 import { tones } from './arena-impacts.js'
@@ -33,21 +34,17 @@ function blows(f){
     const {limb,active:[first,last]}=clips[f.move]
     return [[limb,first,last,[0,0,1,1,2][strike.tier]??1,'#ffffff']]
   }
-  if(f.move!=='special')return []
-  const {pulses,lasts=4}=skills[f.id],tone=tones[f.id]
-  if(f.id===8)return f.quick?['leftHand','rightHand'].map(limb=>[limb,pulses[0][0],pulses[0][0]+3,1,tone]):[]
-  return pulses.filter(row=>typeof row[3]==='string').flatMap(([first,,,limb],i,all)=>
-    (f.id===12?['leftHand','rightHand']:[limb]).map(l=>[l,first,first+lasts-1,i<all.length-1?1:2,tone]))
+  return (skillOf(f)?.hits||[]).flatMap(({limb,at,to,power})=>[limb||[]].flat().map(l=>[l,at,to,power,tones[f.id]]))
 }
 
 const ghost=new Group(), paths=new Map()
 let rig
-function past(id,foe,move,limb,frame){
+function past({id,move,skill,force},foe,limb,frame){
   frame=Math.round(frame*8)/8
-  const key=[id,foe,move,limb,frame].join()
+  const key=[id,foe,move,skill,force,limb,frame].join()
   if(!paths.has(key)){
     rig||=fighter(ghost,id)
-    rig(combatPose({id,move,frame},{id:foe}),null,{character:id})
+    rig(combatPose({id,move,skill,force,frame},{id:foe}),null,{character:id})
     const tip=new Vector3(),bend=new Vector3()
     measure(ghost,id,limb,tip,bend)
     if(paths.size>6000)paths.clear()
@@ -58,7 +55,7 @@ function past(id,foe,move,limb,frame){
 
 // On its way back a limb would draw its streak ahead of itself.
 function returning(f,foe,limb,first){
-  const step=(a,b)=>past(f.id,foe.id,f.move,limb,b).tip.clone().sub(past(f.id,foe.id,f.move,limb,a).tip)
+  const step=(a,b)=>past(f,foe.id,limb,b).tip.clone().sub(past(f,foe.id,limb,a).tip)
   const now=step(f.frame-1,f.frame),blow=step(first-1,first)
   return now.length()>.03&&now.dot(blow)<.25*now.length()*blow.length()
 }
@@ -67,7 +64,9 @@ function returning(f,foe,limb,first){
 function root(f,ago){
   const q=traits[f.id]
   if(f.leap)return [f.leap<=hop.last?-f.dir*f.speed/60*ago:0,(soar(f.leap-ago)-soar(f.leap))*hop.height*q.leap]
-  const rows=f.move==='special'?skills[f.id].travel:[[1,clips[f.move].active[0],strikes[f.move].step*q.step]]
+  const skill=skillOf(f)
+  if(f.lift>0)return [-(f.drift||0)*ago,Math.max(-f.lift,-(f.rise||0)*ago-.0023*ago*ago)]
+  const rows=skill?skill.travel:[[1,clips[f.move].active[0],strikes[f.move].step*q.step]]
   let x=0
   for(const [start,end,dx] of rows)x-=f.face*dx*(smooth((f.frame-start)/(end-start))-smooth((f.frame-ago-start)/(end-start)))
   return [x,0]
@@ -112,12 +111,12 @@ export function trails(c,state,actors,project,unit,behind){
       const strength=Math.min(1,(t-first+before+1)/before,(last+after+1-t)/after)
       if(length<.5||strength<=0||t>first&&returning(f,foe,limb,first))continue
       measure(figure,f.id,limb,tip,bend)
-      const now=past(f.id,foe.id,f.move,limb,t)
+      const now=past(f,foe.id,limb,t)
       // While a move is still blending in, or when a body stops the limb, the
       // figure differs from the clip. Shift the whole path onto the figure.
       const shift=tip.clone().sub(now.tip),outer=[],inner=[]
       for(let j=0;j<5;j++){
-        const ago=length*j/4,pose=j?past(f.id,foe.id,f.move,limb,t-ago):now
+        const ago=length*j/4,pose=j?past(f,foe.id,limb,t-ago):now
         const [dx,dy]=j?root(f,ago):[0,0]
         const place=v=>{
           figure.localToWorld(point.copy(v).add(shift))

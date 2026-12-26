@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto'
 import { WebSocket } from 'ws'
 import { createMatch, stepMatch } from './combat.js'
+import { everything } from './commands.js'
 import { listen, receive, respond } from './http.js'
 import { feed, horizon } from './inputs.js'
 
@@ -26,7 +27,7 @@ const outdated='새 버전이 나왔습니다. 페이지를 새로고침해 주�
 // linger  how long the last picture of a closed room can still be fetched
 const defaults={show:2200,join:15_000,lost:10_000,bye:6000,quiet:2500,ping:1000,linger:30_000}
 
-const isMask=x=>Number.isInteger(x)&&x>=0&&x<=2047
+const isMask=x=>Number.isInteger(x)&&x>=0&&x<=everything
 const isChange=x=>Array.isArray(x)&&x.length===2&&Number.isSafeInteger(x[0])&&x[0]>=0&&isMask(x[1])
 const isUpdate=({op,seq,inputs,stamp})=>op==='update'&&Number.isFinite(stamp)&&(inputs===undefined||
   Array.isArray(inputs)&&inputs.length<=MAX_CHANGES&&inputs.every(isChange)&&

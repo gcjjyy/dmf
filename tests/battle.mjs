@@ -5,18 +5,22 @@
 // use the software renderer so CI does not need a GPU or a display.
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
+import {airborne,crouching} from '../src/arsenal.js'
 import {createMatch,stepMatch} from '../src/combat.js'
 import {roster} from '../src/roster.js'
-import {techniques} from '../src/techniques.js'
+import {path,mirror} from '../src/commands.js'
 import {nameOf} from '../src/guide.js'
-import {host} from './host.mjs'
+import {finisher,movesOf,own as moveOf} from '../src/kits.js'
+import {rows} from '../src/spelling.js'
+import {host,patience} from './host.mjs'
 
 // Matches start in the last round, where fighter 4 falls at the first blow and
-// fighter 8 survives one, so a whole match takes seconds.
-const own=process.argv[2]?null:await host({begin(...ids){
+// fighter 8 survives one, so a whole match takes seconds. Whoever reloads has six
+// seconds to come back, and a busy computer needs them for the many source files.
+const own=process.argv[2]?null:await host({timing:{bye:6000*patience},begin(...ids){
   const s=createMatch(...ids)
   while(s.phase!=='fight')stepMatch(s,[0,0])
-  for(const f of s.fighters){f.wins=1;f.hp=f.id===4?15:30}
+  for(const f of s.fighters){f.wins=1;f.hp=f.id===4?4:30}
   return s
 }})
 const url=new URL('/',process.argv[2]||own.url)
@@ -32,11 +36,11 @@ async function open(href=url.href,{mobile=false,strict=true,novice=false}={}){
     viewport:mobile?{width:390,height:844}:{width:1280,height:800},
     hasTouch:mobile,isMobile:mobile
   })
-  page.setDefaultTimeout(15000)
+  page.setDefaultTimeout(15000*patience)
   // The first visit waits for Vite to compile everything, long on a busy machine.
   page.setDefaultNavigationTimeout(60000)
   // The card with the keys is for people who have never seen it.
-  if(!novice)await page.addInitScript(()=>localStorage.setItem('dmf.primer','1'))
+  if(!novice)await page.addInitScript(()=>localStorage.setItem('dmf.primer.2','1'))
   // As behind a proxy that does not pass the upgrade on.
   if(process.env.DUEL_TRANSPORT==='HTTP')await page.addInitScript(()=>{
     window.WebSocket=class{
@@ -71,7 +75,14 @@ const hp=(p,i)=>p.locator('#fighter'+i+' .hp').getAttribute('aria-label')
 const damaged=(p,i,below=100)=>p.waitForFunction(([i,below])=>
   parseFloat(document.querySelector('#fighter'+i+' .hp').style.getPropertyValue('--health'))<below,[i,below])
 const fight=p=>p.waitForFunction(()=>!document.querySelector('#hud').hidden&&
-  document.querySelector('#overlay').hidden&&document.querySelector('#callout').hidden)
+  document.querySelector('#overlay').hidden&&document.querySelector('#callout').hidden).catch(async error=>{
+  // What is on instead says more than that the time is up.
+  const on=await p.evaluate(()=>['#hud','#overlay','#callout','#message','#seconds','#linkState'].map(query=>{
+    const el=document.querySelector(query)
+    return query+(el.hidden?' off':' '+el.textContent.trim().replace(/\s+/g,' ').slice(0,90))
+  }).join(' | '))
+  throw Error('No fight: '+on,{cause:error})
+})
 async function fits(p){
   const overflow=await p.evaluate(()=>{
     const wide=[]
@@ -84,6 +95,25 @@ async function fits(p){
   })
   assert.deepEqual(overflow,[],'Horizontal overflow at '+JSON.stringify(p.viewportSize())+' '+overflow)
 }
+
+// What hands at the keyboard do: the way of the stick, then the button.
+const letters={jab:'a',cross:'s',hook:'d',throw:'f',shin:'z',front:'x',high:'c'}
+const arrowsOf=dir=>[...[1,4,7].includes(dir)?['ArrowLeft']:[],...[3,6,9].includes(dir)?['ArrowRight']:[],...dir>6?['ArrowUp']:[],...dir<4?['ArrowDown']:[]]
+const buttonOf=skill=>(rows[skill.buttons]||[skill.buttons])[1]||skill.buttons
+async function command(page,skill,face=1){
+  let held=[]
+  const lean=async dir=>{
+    const next=arrowsOf(face<0?mirror(dir):dir)
+    for(const key of next)if(!held.includes(key))await page.keyboard.down(key)
+    for(const key of held)if(!next.includes(key))await page.keyboard.up(key)
+    held=next
+  }
+  for(const [dir,ticks] of path(skill.command)){await lean(dir);await page.waitForTimeout(ticks*17)}
+  await page.keyboard.press(letters[buttonOf(skill)],{delay:50})
+  await lean(5)
+}
+const cue=(page,side,name,timeout=900)=>page.waitForFunction(([side,name])=>
+  [...document.querySelectorAll('#skillCue .side'+side+'.on')].some(el=>el.textContent===name),[side,name],{timeout,polling:'raf'}).then(()=>true,()=>false)
 
 const run=Date.now().toString(36).slice(-5)
 async function join(page,name,secret='long-enough-'+run){
@@ -104,8 +134,17 @@ async function front(){
   assert.ok(await page.isVisible('#entry'))
   assert.ok(!await page.isVisible('#start'),'There is nobody to fight before signing in')
   await fits(page)
-  // Mistakes stay on screen with what was typed.
   await page.click('#entry [data-op=join]')
+  // An upright tablet has the height for whole faces above the longest form.
+  const before=page.viewportSize()
+  await page.setViewportSize({width:768,height:1024})
+  const [face,low]=await page.evaluate(()=>{
+    const [tile,name,go]=['#choices button','#choices button span','#entry .go'].map(query=>document.querySelector(query).getBoundingClientRect())
+    return [tile.height-name.height,innerHeight-go.bottom]
+  })
+  assert.ok(face>=50&&low>=0,'Only '+face+' px of a face are left, and '+low+' px below the button')
+  await page.setViewportSize(before)
+  // Mistakes stay on screen with what was typed.
   await page.fill('#entryName','a')
   await page.fill('#entrySecret','longenough')
   await page.keyboard.press('Enter')
@@ -160,9 +199,11 @@ async function choose(){
   for(const {id,name} of roster){
     await page.locator('#choices button').nth(id-1).click()
     assert.equal(await page.textContent('#name0'),name)
-    assert.equal(await page.textContent('#skill'),techniques[id-1].name)
-    assert.equal(await page.textContent('#guardName'),techniques[id-1].guard)
-    assert.ok(await page.textContent('#guardDesc'))
+    // Everything he can do stands there with the way to do it, the super move first.
+    const names=await page.locator('#moveList strong').allTextContents()
+    assert.equal(names[0],finisher(id).name)
+    assert.deepEqual(names.toSorted(),movesOf(id).map(skill=>skill.name).toSorted())
+    assert.ok((await page.locator('#moveList li .way').allTextContents()).every(text=>text.trim()))
   }
   // The same without a mouse.
   await page.locator('#choices button').nth(0).click()
@@ -210,16 +251,24 @@ async function solo(){
   await page.click('#back')
   await page.click('#start')
   await fight(page)
-  await page.keyboard.down('Space')
-  await page.waitForSelector('#key-special.empty')
-  await page.keyboard.up('Space')
+  // A button of the header that was clicked must not keep the focus: Space, once the key
+  // of the special move, would press it again in the middle of the match.
+  for(const id of ['#full','#full','#sound','#sound'])await page.click(id)
+  for(const key of ['Space','Enter'])await page.keyboard.press(key)
+  assert.deepEqual(await page.evaluate(()=>[document.activeElement.tagName,!!document.fullscreenElement]),['BODY',false])
+  assert.ok(!await page.isVisible('#mixer'))
+  // A special move needs its motion. The CPU may strike first, so more than once.
+  const [skill]=movesOf(8).filter(({kind,air,grab})=>kind==='special'&&!air&&!grab)
+  let done=false
+  for(let i=0;i<12&&!done;i++){await command(page,skill,i%2?-1:1);done=await cue(page,0,skill.name)}
+  assert.ok(done,skill.name+' did not come out')
   // The CPU guards and dodges as it likes. Go after it until a blow gets through.
   await page.keyboard.down('ArrowRight')
   const hit=damaged(page,1).then(()=>true)
   for(let i=0;!await Promise.race([hit,page.waitForTimeout(90)]);i++)await page.keyboard.press('zas'[i%3])
   await page.keyboard.up('ArrowRight')
   const commands={ArrowRight:'right',ArrowDown:'down',ArrowUp:'up',ArrowLeft:'left',
-    a:'jab',s:'cross',d:'hook',z:'front',x:'high',c:'guard'}
+    a:'jab',s:'cross',d:'hook',f:'throw',z:'shin',x:'front',c:'high'}
   for(const [key,move] of Object.entries(commands)){
     await page.keyboard.down(key)
     assert.ok(await page.isVisible('#key-'+move+'.held'),move+' key down')
@@ -232,8 +281,8 @@ async function solo(){
   assert.equal(await page.textContent('#message'),'일시 정지')
   assert.equal(await page.locator('#pad button.held').count(),0)
   await page.keyboard.up('ArrowLeft')
-  // A hand still hammering the signature key must not answer the dialog.
-  for(let i=0;i<4;i++)await page.keyboard.press('Space')
+  // A hand still hammering the buttons must not answer the dialog.
+  for(const key of ['a','z','Space','c'])await page.keyboard.press(key)
   const time=await page.textContent('#seconds')
   await page.waitForTimeout(1120)
   assert.ok(await page.isVisible('#overlay'))
@@ -266,6 +315,16 @@ async function touch(page){
     async lift(){
       await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
       await page.waitForFunction(()=>document.querySelectorAll('#pad button.held').length===0)
+    },
+    // One finger that comes down in the middle of something and goes so far.
+    async pull(query,across,down){
+      await page.waitForSelector(query)
+      const r=await page.locator(query).first().boundingBox(),at=part=>[{x:r.x+r.width/2+across*part,y:r.y+r.height/2+down*part}]
+      await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:at(0)})
+      for(let part=.1;part<1.05;part+=.1)await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:at(part)})
+      // At rest before it lifts: a list that goes on rolling swallows the next tap.
+      await page.waitForTimeout(150)
+      await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
     }
   }
 }
@@ -278,6 +337,14 @@ async function online(){
   ])
   await Promise.all([state(a,names[1],'idle'),state(b,names[0],'idle')])
   await Promise.all([fits(a),fits(b)])
+  // On a low screen the list leaves the stage a strip. No name is cut in half there.
+  for(const [width,height] of [[320,568],[360,560],[375,547],[390,664],[390,844]]){
+    await b.setViewportSize({width,height})
+    assert.ok(await b.evaluate(()=>{
+      const names=document.querySelector('#versus'),low=el=>el.getBoundingClientRect().bottom
+      return getComputedStyle(names).visibility==='hidden'||[...names.querySelectorAll('h2,strong')].every(el=>low(el)<=low(document.querySelector('.scene')))
+    }),'The names are cut at '+width+'x'+height)
+  }
   // One alone waits, and may cancel. Two find each other.
   await a.click('#start')
   await reads(a,'#start',/찾는 중/)
@@ -304,7 +371,7 @@ async function online(){
   const mode=(await a.textContent('#linkState')).split(' ')[0]
   if(process.env.DUEL_TRANSPORT)assert.equal(mode,process.env.DUEL_TRANSPORT)
   const fingers=await touch(b)
-  await fingers.hold('down','guard')
+  await fingers.hold('down','high')
   await fingers.lift()
 
   // The start is just out of reach, so the phone walks up first. Each screen
@@ -313,17 +380,17 @@ async function online(){
   await fingers.hold(seat?'right':'left')
   await b.waitForTimeout(400)
   await fingers.lift()
-  await fingers.hold('special')
-  await Promise.all([a,b].map(p=>damaged(p,seat,full)))
-  await fingers.lift()
+  const struck=Promise.all([a,b].map(p=>damaged(p,seat,full))).then(()=>true)
+  while(!await Promise.race([struck,b.waitForTimeout(700)])){await fingers.hold('high');await b.waitForTimeout(60);await fingers.lift()}
   // It knocks down. A key pressed on the ground does nothing.
   await b.waitForTimeout(1500)
   assert.equal(await hp(a,seat),await hp(b,seat))
   if(own){
     // The next one ends the match. Both agree on it, and it is written down.
-    await a.keyboard.down('Space')
-    await Promise.all([reads(a,'#message',/승리/),reads(b,'#message',/패배/)])
-    await a.keyboard.up('Space')
+    const forward=seat?'ArrowLeft':'ArrowRight',ended=Promise.all([reads(a,'#message',/승리/),reads(b,'#message',/패배/)]).then(()=>true)
+    await a.keyboard.down(forward)
+    for(let i=0;!await Promise.race([ended,a.waitForTimeout(250)]);i++)await a.keyboard.press('sxc'[i%3],{delay:40})
+    await a.keyboard.up(forward)
     await reads(a,'#detail',/1승 0패/)
     await reads(b,'#detail',/0승 1패/)
     await fits(b)
@@ -334,7 +401,7 @@ async function online(){
   }
   await b.setViewportSize({width:844,height:390})
   await fits(b)
-  await fingers.hold('down','guard')
+  await fingers.hold('down','high')
   await fingers.lift()
 
   // A reload is no way out of a match, it goes on where it was.
@@ -462,7 +529,7 @@ async function late(){
     await p.click('#online')
     await p.click('#start')
   }
-  await b.waitForSelector('#overlay',{timeout:25000})
+  await b.waitForSelector('#overlay',{timeout:25000*patience})
   await reads(b,'#detail',/상대가 들어오지 않아[^]*이어서 다른 상대를 찾고 있습니다/)
   await a.evaluate(()=>{
     delete document.hidden
@@ -483,20 +550,22 @@ async function study(){
   await page.click('#study')
   await chapter(8)
   assert.ok(!await page.isVisible('#picker')&&!await page.isVisible('#pad'))
+  // Every move is there with what the hands do, and every number is found in time.
+  assert.deepEqual((await page.locator('#guide .moves .row:not(.part)>b').allTextContents()).toSorted(),movesOf(8).map(skill=>skill.name).toSorted())
   await page.waitForFunction(()=>{
     const all=query=>[...document.querySelectorAll('#guide '+query)]
-    return all('.stats dd').length>3&&all('.stats dd,.combos small span').every(el=>/[1-9]/.test(el.textContent))&&
-      all('.way').length>2&&all('.way').every(el=>el.matches('.yes,.no'))
-  })
+    return all('.combo').length>3&&all('.combo .cells span,.blow .cells span:first-child').every(el=>/[1-9]/.test(el.textContent))&&
+      all('.moves .row:not(.part)').every(el=>el.querySelector('.press'))&&all('.traits li').length>1
+  },null,{timeout:60000*patience})
   await fits(page)
   // A row plays, and the caption lights up its keys at that moment.
-  const combo=page.locator('#guide .combos button').first()
+  const combo=page.locator('#guide .combo').first()
   await combo.click()
   assert.equal(await combo.getAttribute('aria-pressed'),'true')
-  assert.equal(await page.textContent('#demoCaption strong'),await combo.locator('b').last().textContent())
+  assert.equal(await page.textContent('#demoCaption strong'),await combo.locator('>b').textContent())
   // A press lasts a few frames, so look at each of them.
   await page.waitForFunction(()=>document.querySelector('#demoCaption .press.now'))
-  await page.waitForFunction(()=>document.querySelector('#demoCaption .press.done:not(.now)'))
+  await page.waitForFunction(()=>document.querySelector('#demoCaption .press:not(.now) .done'))
   await page.keyboard.press('ArrowRight')
   await chapter(9)
   await page.locator('#guide .faces button').nth(3).click()
@@ -520,7 +589,7 @@ async function study(){
 }
 
 async function practice(){
-  const page=await open(url.href+'?fighter=8'),skill=techniques[7].name
+  const page=await open(url.href+'?fighter=1'),shot=moveOf(1,'beep')
   await page.click('#training')
   await reads(page,'#start',/연습 시작/)
   await page.click('#p2')
@@ -534,26 +603,29 @@ async function practice(){
     assert.equal(await button.getAttribute('aria-pressed'),'true')
   }
   assert.equal(await page.textContent('#fighter1 .names b'),roster[3].name)
-  // A blow that lands is measured, listed and counted, and leaves no mark. The
-  // signature move of this fighter reaches across only while the key is held.
-  const blast=async result=>{
-    await page.keyboard.down('Space')
-    await says(new RegExp(skill+result))
-    await page.keyboard.up('Space')
+  // A blow that lands is measured, listed and counted, and leaves no mark. A shot
+  // reaches across from the starting places.
+  const send=async result=>{
+    await command(page,shot)
+    await says(new RegExp(shot.name+result))
   }
-  await blast('맞힘')
+  await send('맞힘')
   await reads(page,'#drill .goals .count',/^1 \//)
-  assert.match(await page.textContent('#inputs li'),/전용기/)
+  assert.ok((await page.locator('#inputs li b').allTextContents()).includes(shot.name),'the list of presses names the move')
   await page.waitForFunction(()=>parseFloat(document.querySelector('#fighter1 .hp').style.getPropertyValue('--health'))===100)
   await fits(page)
   // The same against a partner who guards, from the starting places again.
   await partner('서서 막기')
   await page.keyboard.press('r')
   await page.waitForTimeout(300)
-  await blast('막힘')
-  // One who attacks. Nobody ever loses here.
-  await partner('전용기')
-  await says(new RegExp('상대의 '+techniques[3].name))
+  await send('막힘')
+  // One who attacks with a move that can be picked. Nobody ever loses here.
+  await partner('기술')
+  const list=page.locator('#drill .repertoire button'),his=movesOf(4)
+  assert.deepEqual(await list.allTextContents(),his.map(skill=>skill.name))
+  const second=his.find((skill,i)=>i&&!skill.air&&skill.kind==='special')
+  await list.nth(his.indexOf(second)).click()
+  await says(new RegExp('상대의 '+second.name))
   await page.keyboard.press('Escape')
   await reads(page,'#message',/일시 정지/)
   await page.waitForTimeout(450)
@@ -567,6 +639,19 @@ async function practice(){
 
   // On a phone the settings are a sheet over the stage, clear of the buttons.
   const phone=await open(url.href+'?fighter=8',{mobile:true})
+  // The bars of a browser take a sixth from the height of a phone, and more when it lies on
+  // its side. What there is to choose stays apart all the same, and on the screen.
+  for(const tab of ['#cpu','#training'])for(const [width,height] of [[320,568],[375,547],[390,664],[844,340],[667,331],[640,304],[780,280]]){
+    await phone.setViewportSize({width,height})
+    await phone.tap(tab)
+    assert.deepEqual(await phone.evaluate(()=>{
+      const all=['.modes','#sides','#choices','#difficulty>div','#start'].map(query=>document.querySelector(query)).filter(el=>el.checkVisibility()).map(el=>[el.id||el.className||'difficulty',el.getBoundingClientRect()])
+      const out=all.filter(([,r])=>r.left<0||r.right>innerWidth||r.bottom>innerHeight-4||r.height<30).map(([name])=>name)
+      all.forEach(([name,a],i)=>all.slice(i+1).forEach(([other,b])=>{if(Math.max(a.left-b.right,b.left-a.right,a.top-b.bottom,b.top-a.bottom)<4)out.push(name+' at '+other)}))
+      return out
+    }),[],'The picker is too tight at '+width+'x'+height)
+  }
+  await phone.setViewportSize({width:390,height:844})
   await phone.tap('#training')
   await phone.tap('#start')
   await fight(phone)
@@ -574,11 +659,20 @@ async function practice(){
   await phone.tap('#drillToggle')
   await phone.waitForSelector('#drill.open')
   await fits(phone)
+  // The page stands still under the thumbs, but a finger moves what is there to be moved.
+  await fingers.pull('#drill',0,-150)
+  await phone.waitForFunction(()=>document.querySelector('#drill').scrollTop>50)
+  await phone.evaluate(()=>{document.querySelector('#drill').scrollTop=0})
+  await phone.tap('#sound')
+  const loud=()=>phone.inputValue('#mixer input[type=range]'),before=await loud()
+  await fingers.pull('#mixer input[type=range]',-40,0)
+  assert.ok(await loud()<before-20,'a finger does not move the volume')
+  await phone.tap('#sound')
   await phone.locator('#drill .choice button',{hasText:'앉아 막기'}).tap()
   await phone.tap('#drillToggle')
   await phone.waitForSelector('#drill:not(.open)',{state:'attached'})
-  await fingers.hold('special')
-  await reads(phone,'#drill .last',new RegExp(skill))
+  await fingers.hold('high')
+  await reads(phone,'#drill .last',new RegExp(nameOf(8,'high')))
   await fingers.lift()
   // The line under the clock lets see who jumps up there.
   await fingers.hold('up')
@@ -587,10 +681,15 @@ async function practice(){
   await phone.waitForSelector('.outcome:not(.faint)')
   // The result stays above the list when that moves up, and a dialog gets the
   // room of the sheet, also on the smallest phone.
-  for(const size of [{width:390,height:844},{width:360,height:640},{width:844,height:390}]){
+  for(const size of [{width:390,height:844},{width:360,height:640},{width:375,height:547},{width:844,height:390},{width:640,height:304}]){
     await phone.setViewportSize(size)
     await phone.tap('#drillToggle')
     await phone.waitForSelector('#drill.open')
+    // Beside the sheet two names and the clock share what is left of the stage.
+    assert.ok(await phone.evaluate(()=>{
+      const [left,clock,right]=['#fighter0 .names b','#seconds','#fighter1 .names b'].map(query=>document.querySelector(query).getBoundingClientRect())
+      return !clock.width||left.right<=clock.left&&clock.right<=right.left
+    }),'The names lie on the clock at '+size.width)
     const gap=await phone.evaluate(()=>{
       const sheet=document.querySelector('#drill')
       sheet.scrollTop=sheet.scrollHeight
@@ -604,6 +703,12 @@ async function practice(){
       const {left,top,width,height}=el.getBoundingClientRect()
       return el.contains(document.elementFromPoint(left+width/2,top+height/2))
     })),'A button of the dialog is out of sight at '+size.width)
+    // Nobody has sent a challenge that the list would have to make room for.
+    const [moves,above]=await phone.evaluate(()=>{
+      const list=document.querySelector('#ownMoves'),top=query=>document.querySelector(query).getBoundingClientRect().top
+      return [list.clientHeight/Math.min(list.scrollHeight,130),top('#overlay section')-top('#overlay')]
+    })
+    assert.ok(moves>=1&&(above<14||size.height>800),'The list of moves has too little room at '+JSON.stringify(size)+': '+moves+' '+above)
     await phone.locator('#overlay button',{hasText:'계속하기'}).tap()
     await phone.waitForSelector('#overlay',{state:'hidden'})
     await phone.tap('#drillToggle')
@@ -616,14 +721,15 @@ async function practice(){
 // A jump and a crouch are worth nothing without the attacks out of them. The
 // practice panel tells what came out and whether it landed.
 async function moves(){
-  const lands=(p,move)=>reads(p,'#drill .last',new RegExp('^'+nameOf(move)+'맞힘'))
+  const lands=(p,move)=>reads(p,'#drill .last',new RegExp('^'+nameOf(1,move)+'맞힘'))
   const page=await open(url.href+'?fighter=1'),{keyboard}=page
   await page.click('#training')
   await page.click('#start')
   await fight(page)
   const again=async()=>{await keyboard.press('r');await page.waitForTimeout(200)}
   // The button follows the jump at once, or on the way down.
-  for(const [key,wait,move] of [['s',60,'airpunch'],['z',60,'airkick'],['a',330,'airpunch'],['x',330,'airkick']]){
+  for(const [button,wait] of [['cross',60],['shin',60],['jab',330],['front',330]]){
+    const key=letters[button],move=airborne[button]
     await again()
     await keyboard.down('ArrowRight')
     await keyboard.down('ArrowUp')
@@ -633,7 +739,8 @@ async function moves(){
     await lands(page,move)
     await keyboard.up('ArrowRight')
   }
-  for(const [key,move] of [['a','body'],['s','body'],['d','upper'],['z','lowkick'],['x','sweep']]){
+  for(const [button,move] of Object.entries(crouching)){
+    const key=letters[button]
     await again()
     // Until they touch, also on a machine that is too busy for every frame.
     await keyboard.down('ArrowRight')
@@ -660,7 +767,7 @@ async function moves(){
   await touches('touchStart',thumb(45))
   await phone.waitForTimeout(90)
   await touches('touchStart',thumb(45),cross)
-  await lands(phone,'airpunch')
+  await lands(phone,airborne.cross)
   await touches('touchEnd')
   await phone.waitForTimeout(700)
   await touches('touchStart',thumb(0))
@@ -669,6 +776,16 @@ async function moves(){
   await touches('touchStart',thumb(270),high)
   await lands(phone,'sweep')
   await touches('touchEnd')
+  // The face and the name of a super move lie below the pad, which gives way to them.
+  await phone.waitForTimeout(900)
+  const faded=on=>phone.waitForFunction(on=>document.querySelector('#pad').classList.contains('rest')===on,on,{polling:'raf'})
+  await touches('touchStart',thumb(270))
+  for(const angle of [315,0,270,315,0]){await phone.waitForTimeout(60);await touches('touchMove',thumb(angle))}
+  await touches('touchStart',thumb(0),cross)
+  await faded(true)
+  await touches('touchEnd')
+  await faded(false)
+  await reads(phone,'#drill .last',/^FINISH\.EXE/)
   await phone.close()
   console.log('Attacks from a jump and a crouch with keys and thumbs OK')
 }
@@ -676,7 +793,7 @@ async function moves(){
 // From the first screen into a match and back without anything but a gamepad.
 async function gamepad(){
   const page=await browser.newPage({viewport:{width:1280,height:800}})
-  page.setDefaultTimeout(15000)
+  page.setDefaultTimeout(15000*patience)
   // The first visit waits for Vite to compile everything, long on a busy machine.
   page.setDefaultNavigationTimeout(60000)
   page.on('pageerror',e=>errors.push(e.message))
@@ -685,14 +802,17 @@ async function gamepad(){
     navigator.getGamepads=()=>[pad]
     window.hold=(i,on)=>{pad.buttons[i].pressed=on}
   })
-  const [accept,cancel,signature,start,down,right]=[0,1,7,9,13,15]
+  const [accept,cancel,heavy,start,up,down,left,right]=[0,1,7,9,12,13,14,15]
   // The page asks for its buttons once per frame.
   const frames=()=>page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done)))))
   const hold=(i,on)=>page.evaluate(([i,on])=>hold(i,on),[i,on])
   const press=async i=>{await hold(i,true);await frames();await hold(i,false);await frames()}
   await page.goto(url.href+'?fighter=1')
   await page.waitForSelector('#choices button')
-  await page.click('#cpu')
+  // The first tab asks for an account. Above the fighters is the way to the others.
+  await press(up);await press(right)
+  assert.equal(await pressed(page,'#cpu'),'true')
+  await press(down);await press(down)
   await press(right);await press(down)
   assert.equal(await page.textContent('#name0'),roster[4].name)
   await press(accept)
@@ -702,9 +822,9 @@ async function gamepad(){
   await page.waitForTimeout(400)
   await press(accept)
   await fight(page)
-  await hold(signature,true)
-  await page.waitForSelector('#key-special.empty')
-  await hold(signature,false)
+  await hold(heavy,true)
+  await page.waitForSelector('#key-high.held')
+  await hold(heavy,false)
   // A player still hitting buttons has not answered the dialog.
   for(const answer of [accept,cancel]){
     await press(start)
@@ -713,8 +833,17 @@ async function gamepad(){
     await press(answer)
     assert.ok(!await page.isVisible('#overlay'))
   }
-  await page.click('#exit')
-  await page.click('#back')
+  await press(start)
+  await page.waitForSelector('#overlay')
+  await page.waitForTimeout(450)
+  await press(left);await press(accept)
+  await page.waitForSelector('#picker')
+  // Below the fighters are the difficulty and the start.
+  for(let row=0;row<3;row++)await press(down)
+  await press(right)
+  assert.equal(await page.getAttribute('#difficulty button:last-child','aria-pressed'),'true')
+  await press(down)
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'start')
   await page.click('#study')
   await page.waitForSelector('#guide h2')
   const chapter=()=>Number(new URL(page.url()).searchParams.get('guide')),from=chapter()

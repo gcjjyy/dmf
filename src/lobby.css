@@ -187,6 +187,11 @@ body:has(#profile[open]) #mixer{display:none}
   .playing #invite small:before{content:'';height:100%}
   .playing #invite button{height:34px}
 }
+/* On a small screen the dialog of a pause, with the list of moves in it, reaches up
+   to the header. While a challenge hangs there it begins below. */
+@media(max-height:760px) and (orientation:portrait),(max-height:540px) and (orientation:landscape){
+  .playing:has(#invite .challenge:not([hidden])) #overlay:has(#ownMoves:not([hidden])){padding-top:74px}
+}
 /* The bars of a browser make a phone lower still. Then the pad reaches up beside
    the banner, and a kick must not hit its buttons. */
 @media(max-height:335px) and (orientation:landscape){
@@ -203,7 +208,9 @@ body:has(#profile[open]) #mixer{display:none}
 /* Fingers need room, also on the other two tabs. */
 @media(pointer:coarse){
   #sides button,#difficulty button{min-width:44px;min-height:34px}
-  #choices{min-height:132px}
+  /* The faces give way first. A row that is squeezed lies on its neighbours. */
+  #choices{min-height:108px}
+  #difficulty{flex-shrink:0}
 }
 /* Practice keeps a column for its settings where there is room for one. */
 @media(min-width:1101px) and (min-height:541px){
@@ -243,7 +250,8 @@ body:has(#profile[open]) #mixer{display:none}
   .modes button{height:34px}
   .modes #online{font-size:14px}
   .lobby main:has(#picker[data-way=online]){grid-template-rows:minmax(0,1fr) clamp(446px,66%,640px)}
-  .lobby main:has(#entry:not([hidden])){grid-template-rows:minmax(0,1fr) 620px}
+  /* On a tablet there is enough height to see whole faces above the form. */
+  .lobby main:has(#entry:not([hidden])){grid-template-rows:minmax(0,1fr) clamp(620px,72%,740px)}
   .lobby main:has(#entry:not([hidden])) #movesInfo{display:none}
   [data-way=online] #choices{--tile:clamp(56px,7dvh,92px);--bar:20px;gap:6px}
   [data-way=online] #choices span{font-size:11.5px}
@@ -290,6 +298,10 @@ body:has(#profile[open]) #mixer{display:none}
   #people .about b{font-size:14px}
   #people small,#people .state{font-size:11.5px}
   #start{height:40px}
+}
+/* With the bars of a browser the list alone fills more than its share. */
+@media(max-height:600px) and (max-width:820px) and (orientation:portrait){
+  main{grid-template-rows:minmax(112px,1fr) minmax(0,326px)}
 }
 
 @media(max-width:379px) and (orientation:portrait){
@@ -361,4 +373,22 @@ body:has(#profile[open]) #mixer{display:none}
   #profile .recent{grid-area:1/2/-1/2;margin:0}
   #profile .act{align-self:end;margin-top:12px}
   #profile .act button{height:42px;font-size:15px}
+}
+/* Upright and as low as that, the list of people leaves the stage a narrow strip. Names
+   and letters would be cut in half there. */
+@media(max-height:590px) and (orientation:portrait){
+  main:has(#people:not([hidden])) #versus{visibility:hidden}
+}
+/* Below the bars of a browser there are some 300 pixels left. One column would push the
+   start button off the screen, so the other two tabs take the two of the online tab. */
+@media(max-height:345px) and (orientation:landscape){
+  .lobby main{--aside:min(66vw,580px);grid-template-columns:minmax(0,1fr) var(--aside)}
+  .lobby main #studyMore{display:none}
+  #picker{display:grid;gap:6px 10px;grid-template:auto auto minmax(0,1fr) auto/minmax(0,1fr) minmax(0,.98fr)}
+  .modes{grid-area:1/2}
+  .picker-title{grid-area:1/1}
+  #choices{grid-area:2/1/-1/1;min-height:0;--bar:18px}
+  #choices span{font-size:11px}
+  #difficulty{grid-area:2/2}
+  #start{grid-area:4/2}
 }

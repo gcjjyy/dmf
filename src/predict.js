@@ -7,7 +7,7 @@
 // other side has the same few ticks to hear about it before it shows.
 import {stepMatch} from './combat.js'
 import {feed} from './inputs.js'
-import {snapshot,tween} from './pace.js'
+import {same,snapshot,tween} from './pace.js'
 
 const STEP=1000/60
 const reach=24 // ticks to go on without news before the picture stops
@@ -22,7 +22,9 @@ export function createPredictor(){
   let clock=0,shown=0,then=0,delay=0,settled=0,stamped=0
   let run=null // the simulation from the latest news up to the drawn tick
   let beat=STEP,latest=null,old=null,seen=0 // for screens faster than 60 Hz
-  const gap=[[0,0],[0,0]] // x and height still to be made up for on screen
+  // x and height still to be made up for on screen: of the fighters, and of what flies
+  // by its number
+  const gap=[[0,0],[0,0]],strays=new Map()
 
   function restart(){
     const {state,masks,ahead,seat}=packet,sides=[]
@@ -43,14 +45,16 @@ export function createPredictor(){
       if(run.state.phase==='over')break
       // The end of a round is not ours to call. Let the last blow land, then
       // hold that moment like a longer hit stop until the server confirms it.
+      // The bell may have rung before, when a throw was still going on.
       const end=run.state.tick,lost=run.state.fighters.map(f=>!f.hp)
       run=restart()
       while(run.state.tick<end-1)step()
-      const {state}=run,down=state.fighters.filter((f,i)=>lost[i])
-      state.remaining++
+      const {state}=run,{time,remaining}=state,down=state.fighters.filter((f,i)=>lost[i])
+      state.remaining+=2
       for(const f of down)f.hp+=100
       step()
       for(const f of down)f.hp=1
+      Object.assign(state,{time,remaining})
       run.held=true
     }
     return run.state
@@ -72,23 +76,32 @@ export function createPredictor(){
         base=sample;wobble=0;delay=wanted();settled=now
         shown=stamped=seen=0;then=0;latest=old=null
         for(const g of gap)g.fill(0)
+        strays.clear()
         return
       }
       // The quickest packet tells how far away the server is. Follow slower
       // ones only gradually, the route or the server may really have slowed.
       base=sample<base?sample:base+(sample-base)*.02
       wobble+=(sample-base-wobble)*.05
-      const before=run&&shown>=tick?run.state.fighters.map(({x,lift})=>[x,lift]):null
+      const before=run&&shown>=tick?run.state:null
       packet=next;run=null
       mine=mine.filter(change=>change.seq>next.ack)
       if(!before)return
-      // News may move a fighter that is already on screen. Slide, don't jump.
-      const after=advance(shown).fighters
-      for(const i of [0,1])[after[i].x,after[i].lift].forEach((now,k)=>{
-        gap[i][k]+=before[i][k]-now
-        // Too far to slide, for instance after a throw to the other side.
-        if(Math.abs(gap[i][k])>[.6,1.2][k])gap[i][k]=0
+      // News may move what is already on screen. Slide, don't jump, unless it is too
+      // far, for instance after a throw to the other side.
+      const after=advance(shown)
+      const slide=(g,was,now)=>g.map((v,k)=>Math.abs(v+=was[k]-now[k])>[.6,1.2][k]?0:v)
+      after.fighters.forEach((f,i)=>{
+        const o=before.fighters[i]
+        gap[i]=slide(gap[i],[o.x,o.lift],[f.x,f.lift])
       })
+      // A shot that never was is gone at once.
+      const left=new Map(strays)
+      strays.clear()
+      for(const e of after.shots){
+        const o=before.shots.find(o=>same(e,o))
+        if(o)strays.set(e.n,slide(left.get(e.n)||[0,0],[o.x,o.y],[e.x,e.y]))
+      }
     },
     // Buttons pressed now take effect on a tick that is still to come. `send`
     // passes the change on and returns its number. The clock stands since the
@@ -114,10 +127,15 @@ export function createPredictor(){
       const {tick}=packet.state
       shown=Math.min(Math.max(shown,tick,Math.floor(clock)),Math.max(shown,tick+reach))
       const state=advance(shown)
-      const fade=Math.exp(-passed*.01)
+      const fade=Math.exp(-passed*.01),fading=g=>g.map(v=>Math.abs(v)<.0005?0:v*fade)
       const picture={...state,fighters:state.fighters.map((f,i)=>{
-        const [x,y]=gap[i]=gap[i].map(v=>Math.abs(v)<.0005?0:v*fade)
+        const [x,y]=gap[i]=fading(gap[i])
         return x||y?{...f,x:f.x+x,lift:Math.max(0,f.lift+y)}:f
+      }),shots:state.shots.map(e=>{
+        const [x,y]=fading(strays.get(e.n)||[0,0])
+        if(!x&&!y){strays.delete(e.n);return e}
+        strays.set(e.n,[x,y])
+        return {...e,x:e.x+x,y:e.y+y}
       })}
       // A screen at 60 Hz shows the latest tick. On a faster one every tick would
       // stand still for two refreshes or more, so draw the way from the one before.

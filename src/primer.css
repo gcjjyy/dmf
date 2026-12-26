@@ -24,6 +24,12 @@
 .brief button:focus-visible{outline:3px solid #fff3cf;outline-offset:3px;box-shadow:0 0 0 3px #231736}
 @keyframes primer-go{to{background:#ffd44d}}
 .primer-strike{color:#ffd44d}.primer-guard{color:#8fe9ff}.primer-throw{color:#f0b0ff}
+/* A move of the fighter who was picked, the way the lists show it. */
+.brief .primer-move{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.2em .7em;padding:.3em 1.1em .4em;font-size:.92em;border-left:.3em solid var(--one)}
+.primer-move b{color:#ffd44d}
+.primer-move .way{font-size:.95em}
+.primer-move .way kbd{width:auto;margin:0;color:#fff}
+.primer-move .way .way-way{background:#3a3162}
 
 /* Words for the wheel, which goes without them once the fight is on. */
 .primer .pad-ways .pad-key{flex-direction:column;gap:1px;font-size:clamp(11px,calc(var(--ways)*.078),15px);font-weight:800}
@@ -33,7 +39,7 @@
 
 /* The keyboard: big caps in their real order, labels printed on them. */
 .primer[data-input=keys] .pad{--k:clamp(46px,min(6.4vw,10.2vh),124px);--s:calc(var(--k)*.1);justify-content:center;gap:clamp(20px,9vw,150px);padding:calc(var(--k)*.34) 12px calc(var(--k)*.42);font-size:calc(var(--k)*.205)}
-.primer[data-input=keys] .pad>*{display:grid;gap:var(--s);grid-template-rows:repeat(3,var(--k))}
+.primer[data-input=keys] .pad>*{display:grid;gap:var(--s);grid-template-rows:repeat(2,var(--k))}
 .primer[data-input=keys] .pad-deck{grid-template-columns:repeat(8,calc(var(--k)/2 - var(--s)/2))}
 .primer[data-input=keys] .pad-ways{grid-template-columns:repeat(3,var(--k))}
 .primer[data-input=keys] .pad-key{--plate:#3a3162;--rim:#6a5e9b;order:0;margin:0;flex-direction:column;gap:.2em;height:auto;color:#fff;font-weight:780;letter-spacing:-.06em;background:var(--plate);border-radius:.6em;box-shadow:inset 0 0 0 2px var(--rim),0 calc(var(--k)*.07) #0c0918}
@@ -44,21 +50,41 @@
 .primer[data-input=keys] [data-key=cross]{grid-area:1/3/2/5}
 .primer[data-input=keys] [data-key=hook]{grid-area:1/5/2/7}
 .primer[data-input=keys] [data-key=throw]{grid-area:1/7/2/9;--plate:#5a2c68;--rim:#a75bb2}
-.primer[data-input=keys] [data-key=front]{grid-area:2/2/3/4}
-.primer[data-input=keys] [data-key=high]{grid-area:2/4/3/6}
-.primer[data-input=keys] [data-key=guard]{grid-area:2/6/3/8;--plate:#17506f;--rim:#3da0cc}
-.primer[data-input=keys] [data-key=special]{grid-area:3/3/4/9;--plate:#c8401f;--rim:#ff9b7c}
-.primer[data-input=keys] [data-key=up]{grid-area:2/2}
-.primer[data-input=keys] [data-key=left]{grid-area:3/1}
-.primer[data-input=keys] [data-key=down]{grid-area:3/2}
-.primer[data-input=keys] [data-key=right]{grid-area:3/3}
+.primer[data-input=keys] [data-key=shin]{grid-area:2/2/3/4}
+.primer[data-input=keys] [data-key=front]{grid-area:2/4/3/6}
+.primer[data-input=keys] [data-key=high]{grid-area:2/6/3/8}
+.primer[data-input=keys] :is([data-key=jab],[data-key=cross],[data-key=hook]){--plate:#a8461f;--rim:#ff9b7c}
+.primer[data-input=keys] :is([data-key=shin],[data-key=front],[data-key=high]){--plate:#1b5a78;--rim:#5cc3ea}
+.primer[data-input=keys] [data-key=up]{grid-area:1/2}
+.primer[data-input=keys] [data-key=left]{grid-area:2/1}
+.primer[data-input=keys] [data-key=down]{grid-area:2/2}
+.primer[data-input=keys] [data-key=right]{grid-area:2/3}
 
 @media(orientation:portrait){
   .brief{font-size:clamp(14px,4.4vw,27px)}
 }
+/* The bars of a browser take a sixth of a phone. What has to be read comes first, then
+   the title. */
+@media(orientation:portrait) and (max-height:720px){
+  .brief{gap:clamp(5px,1.1vh,8px);padding-block:8px}
+  .brief h2{font-size:10.5vh}
+}
+@media(orientation:portrait) and (max-height:600px){
+  .brief{font-size:clamp(12.5px,min(4.4vw,2.75vh),16px)}
+  .brief h2{display:none}
+}
 @media(orientation:landscape){
   .primer[data-input=touch] .brief{padding-inline:var(--in);font-size:clamp(14px,min(1.7vw,3.7vh),25px)}
   .primer[data-input=touch] h2{font-size:clamp(56px,min(16vw,24vh),200px)}
+}
+/* A phone on its side has some 300 pixels left below the bars of a browser. */
+@media(orientation:landscape) and (max-height:335px){
+  .primer[data-input=touch] .brief{gap:clamp(4px,1.6vh,6px);padding-block:6px;font-size:clamp(12.5px,4.3vh,14px)}
+  .primer[data-input=touch] h2{display:none}
+}
+@media(orientation:landscape) and (max-height:335px) and (max-width:700px){
+  .primer[data-input=touch] .brief{font-size:12.5px}
+  .primer[data-input=touch] .primer-beats{display:none}
 }
 @media(prefers-reduced-motion:reduce){
   .primer:before,.primer:after,.brief button{animation:none}

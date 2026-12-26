@@ -8,7 +8,7 @@ import {join} from 'node:path'
 const source=join(import.meta.dirname,'..','src')
 export function version(){
   const hash=createHash('sha256')
-  for(const name of readdirSync(source).filter(name=>name.endsWith('.js')).sort())
+  for(const name of readdirSync(source,{recursive:true}).map(name=>name.replaceAll('\\','/')).filter(name=>name.endsWith('.js')).sort())
     hash.update(name+'\n').update(readFileSync(join(source,name)))
   return hash.digest('base64url').slice(0,12)
 }

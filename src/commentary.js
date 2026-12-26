@@ -1,39 +1,42 @@
 // What there is to say about a match, read from the states that reach the
-// screen: combos, counters and guards, signature moves, round calls. No DOM.
+// screen: combos, counters and guards, special moves, round calls. No DOM.
 //
 // Online the last few ticks are played again whenever news arrives. The same
 // blow then turns up on a slightly different tick, grows from a hit into a K.O.
 // or proves never to have landed. So a state older than what is on screen is
 // skipped, and an event is recognised by seat, family and approximate tick.
-import {bits} from './combat.js'
+import {neutral} from './combat.js'
+import {bits,heading} from './commands.js'
+import {own,skillOf,ticksTo} from './kits.js'
 import {roster} from './roster.js'
-import {techniques} from './techniques.js'
-import {cooldownFrames,grab,skills,strikes} from './arsenal.js'
+import {gauge,grab,strikes} from './arsenal.js'
 
 // One word per side at a time. The earlier it stands here, the more it is worth.
 // The last three tell a player why his own guard did not help.
 export const words={turn:'역전',first:'선제 공격',counter:'카운터',punish:'빈틈 공격',
-  parry:'쳐내기',just:'저스트 가드',tech:'잡기 풀기',armor:'버티기',
+  parry:'쳐내기',reflect:'되돌리기',just:'저스트 가드',tech:'잡기 풀기',armor:'버티기',
   low:'앉아 막기',over:'서서 막기',throws:'가드 불가'}
 const rank=Object.keys(words)
-const family={hit:'blow',ko:'blow',just:'guard',parry:'parry',armor:'armor',tech:'tech'}
+const family={hit:'blow',ko:'blow',just:'guard',parry:'parry',armor:'armor',tech:'tech',reflect:'reflect',grab:'grab'}
 
 // In ticks. `replay` is the longest jump back that still counts as the same
-// moment, `near` how far a replayed blow may shift. A press during the last
-// `early` ticks of a cooldown is remembered by the match and will work.
-const replay=30, near=9, stay=54, brief=30, linger=96, banner=50, early=11
+// moment, `near` how far a replayed blow may shift.
+const replay=30, near=9, stay=54, brief=30, linger=96, banner=50
 // Health a fighter has to be behind, and for how long, to make it a story when
 // he turns the round. A blow that is taken back again puts nobody behind.
 const behindBy=30, lasting=20
+// Holding away from the opponent is the guard, whether anything comes or not. Whoever
+// is hit out of a move of his own was not guarding.
+const shields=f=>f.move==='guard'||neutral.has(f.move)&&!f.lift&&heading(f.hold)===-f.face&&!(f.hold&bits.up)
 
 export function commentary(){
   let seen,pair,phase,opened,log,sides,serial=0,call=null,title=''
-  const side=()=>({behind:0,worst:0,gap:0,since:0,guard:false,note:null,chain:null,cue:null,
-    armed:false,cooldown:0,ready:0,refused:0,asks:false})
+  const side=()=>({behind:0,worst:0,gap:0,since:0,guards:[],note:null,chain:null,cue:null,
+    full:null,filled:-99,ready:0})
   function newRound(){
     opened=null
     log=[]
-    sides=sides.map(({ready,refused})=>({...side(),ready,refused}))
+    sides=sides.map(({ready,full,filled})=>({...side(),ready,full,filled}))
   }
   function reset(){
     seen=-1;pair=phase='';call=null
@@ -66,9 +69,12 @@ export function commentary(){
       known.free??=hold?[1-hold.attacker]:[0,1]
       return known.free.map(i=>[i,'tech'])
     }
+    // Hands that go through a guard. A common throw needs no explanation.
+    if(known.kind==='grab')return e.skill&&known.guarded&&d===seat?[[d,'throws']]:[]
+    if(known.kind==='reflect')return [[a,'reflect']]
     if(known.kind!=='blow')return [[d,e.type]]
     const list=e.counter?[[a,'counter']]:e.punish?[[a,'punish']]:[]
-    const skill=skills[e.skill],level=skill?.throws?'throws':skill?skill.level:strikes[e.move]?.level
+    const skill=e.skill&&own(s.fighters[a].id,e.skill),level=skill?skill.hits.find(hit=>!hit.held)?.level:strikes[e.move]?.level
     if(d===seat&&known.guarded&&e.combo===1&&words[level])list.push([d,level])
     if(s.drill)return list
     // Two blows on the same tick have no first one.
@@ -82,14 +88,21 @@ export function commentary(){
     return true
   }
   function listen(s,seat,sure){
-    const found=new Set()
+    const found=new Set(),listed=new Map(),name=(kind,attacker,tick)=>kind+attacker+'@'+tick
+    // A shot and a fist may land together. The one there is more to say about counts.
     for(const e of s.fx){
-      const kind=family[e.type]
-      if(!kind)continue
-      let known=log.find(k=>k.kind===kind&&k.attacker===e.attacker&&Math.abs(k.tick-e.tick)<=near)
+      const key=family[e.type]&&name(family[e.type],e.attacker,e.tick),other=listed.get(key)
+      if(key&&(!other||!other.counter&&!other.punish))listed.set(key,e)
+    }
+    for(const e of listed.values()){
+      const kind=family[e.type],mine=log.filter(k=>k.kind===kind&&k.attacker===e.attacker)
+      // Many moves strike again within a few ticks. A moment that is still listed under
+      // its own tick is not the one that has shifted.
+      let known=mine.find(k=>k.tick===e.tick)||
+        mine.find(k=>Math.abs(k.tick-e.tick)<=near&&!listed.has(name(kind,e.attacker,k.tick)))
       if(!known){
-        // The guard is down again by the time anybody asks for it.
-        known={kind,attacker:e.attacker,tick:e.tick,said:[],guarded:sides[1-e.attacker].guard}
+        // Online the news may come a few ticks late, when the guard is down again.
+        known={kind,attacker:e.attacker,tick:e.tick,said:[],guarded:!!sides[1-e.attacker].guards.findLast(([tick])=>tick<e.tick)?.[1]}
         log.push(known)
         if(kind==='blow'&&(!opened||e.tick<opened.tick))opened=known
       }
@@ -130,26 +143,29 @@ export function commentary(){
       chain.closed=true
       if(confirmed===s&&now-chain.tick<=near)me.chain=null
     }
-    if(f.move==='special'&&f.frame>2&&f.serial!==me.cue?.move){
-      if(!me.cue||now-me.cue.tick>near)me.cue={tick:now-f.frame+1,serial:++serial,name:techniques[f.id-1].name}
-      me.cue.move=f.serial
+    // The super move writes its name across the whole stage. A part that begins within a
+    // moment of the first one goes by the name that stands there already.
+    const skill=skillOf(f),real=confirmed.fighters[i]
+    // Online he may turn out to do something else than it seemed. The next guess may be as
+    // wrong, so a name only goes when the server has seen him do it.
+    if(confirmed!==s&&me.cue?.move===real.serial&&(skillOf(real)?real.skill!==me.cue.skill:strikes[real.move]))me.cue=null
+    // What takes a motion is called by its name, also where it counts as a common blow.
+    if((skill?.kind==='special'||skill?.kind==='normal'&&skill.command?.length>1)&&(!skill.part||skill.cue)&&f.frame>2&&f.serial!==me.cue?.move){
+      const began=now-ticksTo(skill,f.frame)
+      if(!me.cue||began-me.cue.tick>near||!skill.part&&skill.name!==me.cue.name)me.cue={tick:began,serial:++serial,name:skill.name}
+      me.cue.move=f.serial;me.cue.skill=f.skill
     }else if(me.cue&&f.serial<me.cue.move)me.cue=null
-    if(f.cooldown>early)me.armed=true
-    if(!f.cooldown&&me.armed){
-      me.armed=false
-      // From a predicted move that never came out it drops back at once.
-      if(s.phase==='fight'&&me.cooldown<=60)me.ready=++serial
-    }
-    // The match remembers a press for a while, a tap may be over between two frames.
-    const asks=f.queue.some(([mask])=>mask&bits.special)
-    if(asks&&!me.asks&&s.phase==='fight'&&f.cooldown>early&&!f.tipped&&f.move!=='special')me.refused=++serial
-    me.cooldown=f.cooldown
-    me.asks=asks
+    // Online a blow that fills the gauge may be taken back and land again, and a super
+    // move that has spent it may begin twice. `filled` is when it was last seen full.
+    const full=f.gauge>=gauge.full
+    if(full&&me.full===false&&s.phase==='fight'&&now-me.filled>60)me.ready=++serial
+    if(full)me.filled=now
+    me.full=full
   }
   // Done after the events, which ask for the picture before the blow.
   function remember(s,i){
     const me=sides[i],f=s.fighters[i],gap=s.fighters[1-i].hp-f.hp
-    me.guard=f.move==='guard'
+    me.guards=[...me.guards.filter(([tick])=>tick<s.tick).slice(-replay),[s.tick,shields(f)]]
     if(gap!==me.gap)Object.assign(me,{gap,since:s.tick})
     else if(s.tick-me.since>=lasting){
       me.behind=Math.max(me.behind,gap)
@@ -203,13 +219,15 @@ export function commentary(){
   // Damage of the running combo stays visible until the body lies on the floor.
   const running=(s,f)=>f.move==='ko'?s.stop>0||s.slow>0:f.move!=='down'&&f.move!=='rise'
   function seat(s,i,confirmed=s){
-    const f=s.fighters[i],{note,chain,cue,ready,refused}=sides[i]
+    const f=s.fighters[i],{note,chain,cue,ready}=sides[i]
     // Health waits for the server like the words do, so it never springs back.
     const {hp,loss}=confirmed.fighters[i],open=running(confirmed,confirmed.fighters[i])
     const late=s.phase==='round'&&s.fighters.every(f=>f.hp)
-    // `rest` means that nobody can act until the next round.
-    return {rest:s.phase==='round'||s.phase==='over',hp,trail:Math.min(100,hp+(open?loss:0)),wins:f.wins,
-      charge:1-f.cooldown/cooldownFrames,wait:Math.ceil(f.cooldown/60),ready,refused,
+    // `rest` means that nobody can act until the next round, `still` that a super move is
+    // being announced and holds both of them.
+    return {rest:s.phase==='round'||s.phase==='over',still:!!s.flash,hp,trail:Math.min(100,hp+(open?loss:0)),wins:f.wins,
+      // What is gained waits for the server, what is spent is gone at once.
+      gauge:Math.min(f.gauge,confirmed.fighters[i].gauge)/gauge.full,ready,
       // Once the time is up nobody asks for them, and the call needs the room.
       note:late?null:note,chain:!late&&chain&&s.tick-chain.tick<linger?chain:null,
       cue:cue&&s.tick-cue.tick<banner?cue:null}

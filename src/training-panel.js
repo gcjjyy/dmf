@@ -2,9 +2,11 @@
 // worth and which moves have worked already. On small screens it is a sheet
 // that leaves the fighters and the buttons free.
 import {Check,X} from 'lucide'
-import {caps,icon,make} from './guide-panel.js'
+import {icon,make,strokes} from './guide-panel.js'
+import {movesOf} from './kits.js'
+import {caps} from './movelist.js'
+import {arrow,buttonNames,kindOf} from './spelling.js'
 import {createTraining,goals,partners,places} from './training.js'
-import {mirror} from './demo.js'
 import {roster} from './roster.js'
 
 // The same event seen from both sides, mine first.
@@ -12,14 +14,14 @@ const results={
   hit:['맞힘','맞음'],block:['막힘','막음'],just:['저스트 가드','저스트 가드'],
   parry:['상대가 쳐냄','쳐냄'],armor:['상대가 버팀','버팀'],tech:['상대가 풀어냄','풀어냄'],miss:['빗나감']
 }
-const presses=8
+const presses=14
 
 export function createTrainingPanel({root,log,toggle}){
   let training,fighter,again=false,seen={},marks=new Map()
   // Both outlive a match: how one likes to practise, and what has worked.
-  const settings={partner:'still',place:'middle',free:true},landed={}
+  const settings={partner:'still',place:'middle',free:true,skills:{}},landed={}
 
-  // Space and the arrows belong to the fighter, so no button keeps the focus.
+  // The arrows and the letters belong to the fighter, so no button keeps the focus.
   function button(className,act,...children){
     const el=make('button',className,...children)
     el.type='button'
@@ -41,16 +43,29 @@ export function createTrainingPanel({root,log,toggle}){
   const free=button('switch',()=>{
     settings.free=training.free=!settings.free
     free.setAttribute('aria-checked',settings.free)
-  },'전용기를 쿨타임 없이 쓴다',make('i'))
+  },'필살기 게이지를 늘 채운다',make('i'))
   free.setAttribute('role','switch')
   free.setAttribute('aria-checked',settings.free)
   const close=button('close',()=>open(false),icon(X))
   close.setAttribute('aria-label','연습 설정 닫기')
   // While the sheet is closed, the outcome stands over the stage instead.
-  const last=make('section','last'),list=make('section','goals'),outcome=make('div','outcome')
+  const last=make('section','last'),list=make('section','goals lettered'),outcome=make('div','outcome')
   log.before(outcome)
+  // Which move the partner repeats. The list changes with him.
+  const repertoire=make('div','repertoire')
+  repertoire.setAttribute('role','group')
+  repertoire.setAttribute('aria-label','상대가 쓸 기술')
+  function moves(){
+    const id=training.match.fighters[1].id
+    repertoire.hidden=settings.partner!=='skill'
+    repertoire.replaceChildren(...movesOf(id).map(skill=>{
+      const el=button('',()=>{settings.skills[id]=training.skill=skill.id;moves()},skill.name)
+      el.setAttribute('aria-pressed',training.skill===skill.id)
+      return el
+    }))
+  }
   root.replaceChildren(make('section','setup',
-    make('h2','','상대의 행동'),close,choice('상대의 행동','partner',partners),
+    make('h2','','상대의 행동'),close,choice('상대의 행동','partner',partners,()=>moves()),repertoire,
     make('h2','','다시 시작',make('kbd','cap restart',make('b','','R'))),
     choice('다시 시작할 위치','place',places,()=>{again=true}),free),last,list)
 
@@ -85,7 +100,13 @@ export function createTrainingPanel({root,log,toggle}){
     if(damage)outcome.lastChild.prepend(make('span','','피해 '+damage))
   }
   function history(){
-    log.replaceChildren(...training.inputs.slice(0,presses).map(({keys})=>make('li','',caps([keys]))))
+    log.replaceChildren(...training.inputs.slice(0,presses).map(({dir,buttons,apart,move})=>{
+      const row=make('li',apart?'apart':'',caps([
+        ...dir===5?[]:[[arrow(dir),'way']],...buttons.map(name=>[buttonNames[name],kindOf(name),name])]))
+      // The name of the move that came of it.
+      if(move)row.append(make('b','',move))
+      return row
+    }))
   }
   function check(){
     let done=0
@@ -99,21 +120,22 @@ export function createTrainingPanel({root,log,toggle}){
   }
   // The arrows point at the partner, wherever he stands by now.
   function chapter(turned){
-    const line=({key,name,keys})=>{
+    const line=any=>({key,name,steps})=>{
       const mark=make('i','',icon(Check))
       mark.setAttribute('role','img')
       marks.set(key,mark)
-      return make('li','',make('b','',name),caps(turned?keys.map(mirror):keys),mark)
+      return make('li','',make('b','',name),strokes(fighter,steps,{face:turned?-1:1,any}),mark)
     }
     marks=new Map()
     list.replaceChildren(make('h2','',roster[fighter-1].name+' 기술',make('span','count')),
-      ...goals(fighter).flatMap(({title,list})=>[make('h3','',title),make('ul',title==='콤보'?'long':'',...list.map(line))]))
+      ...goals(fighter).flatMap(({title,list})=>[make('h3','',title),make('ul',title==='콤보'||title==='기술'?'long':'',...list.map(line(title==='기술')))]))
   }
 
   return {
     begin(a,b){
-      training=createTraining(a,b,{...settings,landed:landed[a]||=new Set})
+      training=createTraining(a,b,{...settings,skill:settings.skills[b]||movesOf(b)[0]?.id,landed:landed[a]||=new Set})
       fighter=a
+      moves()
       again=false
       seen={}
       log.hidden=false
