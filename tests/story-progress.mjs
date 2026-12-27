@@ -15,7 +15,7 @@ test('each hero and difficulty has a separate save across visits',()=>{
   assert.equal(page.persistent,true)
   assert.deepEqual(page.load(12,2),first)
   assert.deepEqual(page.win(12,2,0),second)
-  assert.deepEqual(JSON.parse(storage.getItem('dmf.story.2.12.2')),second)
+  assert.deepEqual(JSON.parse(storage.getItem('dmf.story.3.12.2')),second)
   const back=storyProgress(storage)
   assert.deepEqual(back.load(12,2),second)
   assert.deepEqual(back.load(12,0),first)
@@ -41,7 +41,7 @@ test('a malformed save is ignored without disabling storage',()=>{
   const storage=store(),page=storyProgress(storage)
   for(const text of ['{','null','[]','{}','{"index":-1,"cleared":true}','{"index":1.5,"cleared":false}',
     '{"index":7,"cleared":true}','{"index":6,"cleared":false}','{"index":2,"cleared":1}']){
-    storage.setItem('dmf.story.2.4.1',text)
+    storage.setItem('dmf.story.3.4.1',text)
     assert.deepEqual(page.load(4,1),first)
   }
   assert.deepEqual(page.win(4,1,0),second)
@@ -126,10 +126,22 @@ test('a scene keeps its place through a loss, win, reload and second trip',()=>{
 
 test('a malformed bookmark cannot skip a question or force an ending',()=>{
   const storage=store(),a=storyProgress(storage)
-  storage.setItem('dmf.story.2.2.1',JSON.stringify({...first,after:true,line:-2,choices:'abc'}))
+  storage.setItem('dmf.story.3.2.1',JSON.stringify({...first,after:true,line:-2,choices:'abc'}))
   assert.deepEqual(a.load(2,1),first)
   a.bookmark(2,1,1,'pre',5,'0')
   assert.deepEqual(a.load(2,1),first)
   a.bookmark(2,1,0,'pre',4,'111')
   assert.deepEqual(a.load(2,1),first)
+})
+
+test('the rewritten tournament keeps old city stamps but never assigns old decisions to a new script',()=>{
+  const storage=store()
+  const old=JSON.stringify({index:6,cleared:true,choices:'111',stamps:39,line:5})
+  storage.setItem('dmf.story.2.1.2',old)
+  const page=storyProgress(storage)
+  assert.deepEqual(page.load(1,2),{...first,stamps:39})
+  assert.deepEqual(page.load(1,1),first)
+  page.bookmark(1,2,0,'pre',3,'')
+  assert.deepEqual(storyProgress(storage).load(1,2),{...first,stamps:39,line:3})
+  assert.equal(storage.getItem('dmf.story.2.1.2'),old)
 })

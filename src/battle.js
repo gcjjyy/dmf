@@ -215,7 +215,7 @@ function setMode(next){
 function linkState(text=''){
   if(mode!=='online'&&people.state==='waiting'&&!(mode==='lobby'&&way==='online'))
     text='상대 찾는 중 '+clock(people.waited)
-  else if(mode==='story')text=chapter.place.name+' · '+(chapter.index+1)+'/'+chapter.count
+  else if(mode==='story')text=chapter.place.name+' · '+chapter.script.round
   $('linkState').textContent=text
   $('linkState').hidden=!text
 }

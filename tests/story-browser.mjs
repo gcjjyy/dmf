@@ -42,8 +42,9 @@ try{
     assert.equal(await page.getAttribute('#storyPanel','data-index'),String(index))
     assert.ok(!await page.isVisible('#hud'))
     assert.ok(!await page.isVisible('#pad'))
-    assert.equal(await page.locator('#storyPanel .cast svg').count(),2)
+    assert.ok(await page.isVisible('#storyPanel .lead canvas'))
     assert.equal(await text('storyGo'),'다음')
+    assert.ok(!await page.isVisible('.pairing'))
   }
   async function skipToEnd(index,choice=1){
     await click('storySkip')
@@ -60,6 +61,13 @@ try{
       }else await options.nth(choice).click()
       assert.ok(!await page.isVisible('#storyPanel .answers'))
       await click('storySkip')
+    }
+    if(index<6){
+      assert.equal(await text('storyPanel .words p'),novelFor(8).bouts[index].stakes)
+      assert.equal(await text('storyGo'),'대전 시작')
+      assert.ok(await page.isVisible('#storyPanel.faceoff .pairing'))
+      assert.match(await text('storyPanel .counter'),/패자 탈락/)
+      assert.equal(await page.locator('.cast [data-pose$="-ready"]').count(),2)
     }
   }
   async function after(index,revisit=false){
@@ -95,7 +103,7 @@ try{
   await page.keyboard.press('Enter')
   await page.waitForSelector('.lead[data-pose^="8-"]')
   await click('storyLog')
-  assert.ok((await text('storyJournal')).includes(first[1][1]))
+  assert.ok((await text('storyJournal')).includes(typeof first[1]==='string'?first[1]:first[1][1]))
   await page.keyboard.press('Escape')
   assert.ok(await page.isVisible('#storyPanel'))
   await skipToEnd(0)
@@ -147,7 +155,7 @@ try{
   assert.equal(opponents.size,6)
   await scene(6)
   assert.equal(await text('storyHeading'),ending(8,'101').title)
-  const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dmf.story.2.8.1')))
+  const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dmf.story.3.8.1')))
   assert.equal((await saved()).choices,'101')
   await click('itinerary')
   assert.equal(await page.locator('.trail button').count(),6)
@@ -211,11 +219,11 @@ try{
   await mobile.tap('#back')
   await mobile.waitForSelector('#picker[data-way=story]')
   await mobile.close()
-  // An existing player gets to make all three decisions in flashbacks.
+  // A checkpoint missing decisions must pause for flashbacks.
   // Neither old stamps nor the current city disappear during this upgrade.
   const returning=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
   returning.on('pageerror',e=>errors.push(e.message))
-  await returning.addInitScript(()=>localStorage.setItem('dmf.story.2.1.1',JSON.stringify({index:5,cleared:false,stamps:7})))
+  await returning.addInitScript(()=>localStorage.setItem('dmf.story.3.1.1',JSON.stringify({index:5,cleared:false,stamps:7})))
   await returning.goto(own.url+'?story=1')
   await returning.click('#start')
   for(let pick=0;pick<3;pick++){
@@ -225,7 +233,7 @@ try{
   }
   await returning.waitForSelector('#storyPanel[data-index="5"]')
   assert.equal(await returning.textContent('#storyScene'),'서울 · 한강 옥상 특설링')
-  const state=await returning.evaluate(()=>JSON.parse(localStorage.getItem('dmf.story.2.1.1')))
+  const state=await returning.evaluate(()=>JSON.parse(localStorage.getItem('dmf.story.3.1.1')))
   assert.equal(state.choices,'000')
   assert.equal(state.stamps,7)
   assert.equal(state.index,5)

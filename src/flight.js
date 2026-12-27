@@ -164,7 +164,7 @@ export function flight({portrait,arrive,cue}){
     }
     const steps=make('div')
     for(let n=0;n<count;n++)steps.append(make('i',n===index?'current':n<index?'done':''))
-    stage.append(make('strong','',index===count-1?'FINAL':'STAGE '+two(index+1)),steps)
+    stage.append(make('strong','',script.round),steps)
     banner.replaceChildren(tag,route,stage)
     const badge=make('div','rival'),img=make('img'),copy=make('div'),meter=make('div','distance')
     img.src=portrait(rival);img.alt='';img.style.backgroundColor=roster[rival-1].color

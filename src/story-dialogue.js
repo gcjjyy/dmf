@@ -17,6 +17,18 @@ export function speaker(line,hero,rival){
   return {who:who==='h'?hero:who==='r'?rival:who,text,mood}
 }
 
+// Keep a visitor in the shot during the protagonist's reply. Reconstructing
+// the scene from the lines also works after a reload or a fast-forward.
+export function partner(lines,index,hero,rival,phase){
+  if(lines[index].faceoff)return rival
+  for(let i=index;i>=0;i--){
+    if(!Array.isArray(lines[i]))continue
+    const {who}=speaker(lines[i],hero,rival)
+    if(who!==hero)return typeof who==='number'?who:null
+  }
+  return phase==='post'?rival:null
+}
+
 // Earlier versions of World Circuit saved the chapter but had no questions.
 // Let returning players make those decisions in flashbacks before resuming.
 export function dialogue(novel,{index,phase,choices,route}){

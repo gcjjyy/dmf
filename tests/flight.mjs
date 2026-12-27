@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {host} from './host.mjs'
 import {leg,tour} from '../src/world.js'
+import {chapters} from '../src/story-script.js'
 
 const app=await host()
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--disable-gpu','--disable-webgl']})
@@ -14,7 +15,8 @@ try{
   await page.route('**/flight-test.html',route=>route.fulfill({contentType:'text/html',body:
     '<!doctype html><body class="reading"><header></header><main></main>'}))
   await page.goto(app.url+'flight-test.html')
-  await page.evaluate(async()=>{
+  const route=chapters(8)
+  await page.evaluate(async route=>{
     await import('/src/battle.css')
     const {flight}=await import('/src/flight.js')
     const frames=new Map()
@@ -27,7 +29,7 @@ try{
     const root=document.querySelector('#flight')
     window.openTrip=index=>{
       events.length=0
-      trip.open({index,hero:8,rival:10,count:6,script:{story:'가출한 먹구름'}})
+      trip.open({index,hero:8,rival:route[index].rival,count:6,script:route[index]})
     }
     window.closeTrip=trip.close
     window.atTime=ms=>{
@@ -38,6 +40,7 @@ try{
       return {
         events,active:trip.active,frames:frames.size,
         city:document.querySelector('#destination').textContent,
+        round:document.querySelector('.flightNumber strong').textContent,
         km:document.querySelector('#flight .distance b').textContent,
         fits:root.clientWidth===root.scrollWidth&&root.clientHeight===root.scrollHeight&&
           canvas.clientHeight>=125&&canvas.width===canvas.clientWidth*2&&document.activeElement.id==='land'
@@ -49,7 +52,7 @@ try{
       c.drawImage(canvas,0,0,thumbnail.width,thumbnail.height)
       return thumbnail.toDataURL()
     }
-  })
+  },route)
   const step=time=>page.evaluate(ms=>window.atTime(ms),time)
   const open=index=>page.evaluate(i=>window.openTrip(i),index)
   const snapshot=()=>page.evaluate(()=>window.snapshot())
@@ -59,6 +62,7 @@ try{
       await open(i)
       const start=await step(0)
       assert.equal(start.city,city.name)
+      assert.equal(start.round,route[i].round)
       assert.equal(start.km,'0 km')
       const midway=await step(1555)
       assert.ok(midway.fits,city.id+' at '+width+'×'+height)

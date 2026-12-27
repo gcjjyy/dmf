@@ -3,8 +3,8 @@ import {createElement,Plane,ArrowRight,RotateCcw,BookOpen,Star,Play,ChevronsRigh
 import {make,calm} from './hud.js'
 import {roster} from './roster.js'
 import {chapters,ending,novelFor} from './story-script.js'
-import {dialogue,speaker,unfoldLines} from './story-dialogue.js'
-import {cutIn} from './story-cast.js'
+import {dialogue,partner,speaker,unfoldLines} from './story-dialogue.js'
+import {castCamera} from './story-cast.js'
 import {flight} from './flight.js'
 import {tour} from './world.js'
 import {storyProgress} from './story-progress.js'
@@ -27,6 +27,7 @@ export function storyBook({portrait,back,go,cue,visit}){
   const title=make('h1'),series=make('div','series'),location=make('div','venue')
   const replay=button('flightReplay','지도',Plane),trip=button('itinerary','여정',Footprints)
   const cast=make('div','cast'),left=make('div','lead'),right=make('div','guest')
+  const shoot=castCamera(),pairing=make('div','pairing')
   const panel=make('div','dialogue'),box=make('div','words'),tag=make('strong','speaker'),line=make('p')
   const count=make('span','counter'),mission=make('div','mission'),options=make('div','answers')
   const actions=make('div','actions'),log=button('storyLog','대화록',BookOpen)
@@ -47,7 +48,7 @@ export function storyBook({portrait,back,go,cue,visit}){
   play.id='storyGo'
   auto.setAttribute('aria-pressed','false')
   actions.append(log,auto,skip,mission,play)
-  panel.append(note,options,box,count,actions)
+  panel.append(note,options,pairing,box,count,actions)
   root.append(header,cast,panel)
   root.hidden=true
   document.querySelector('main').append(root)
@@ -99,20 +100,26 @@ export function storyBook({portrait,back,go,cue,visit}){
     const number=index+1,script=done?ending(hero,choices):route[index]
     return {hero,difficulty,route,index,count,script,done,place,stamps,checkpoint,
       phase,revisit,choices,line:revisit?0:line,rival:route[Math.min(index,count-1)].rival,
-      label:done?'ENDING':number===count?'FINAL':'CH. '+two(number)+' / '+two(count),
+      label:done?'ENDING':script.round,
       action:done?'엔딩 다시 보기':after?'제'+number+'장 뒷이야기':index||line?'제'+number+'장 이어하기':'스토리 시작',
       hour:done?2:place.hour}
   }
 
+  function sequence(scene){
+    if(scene.history.length)return scene.history[0].lines
+    // A distinct ring entrance belongs to the match, never to a flashback
+    // or epilogue. Fast-forward must stop for it even on a rematch.
+    return chapter.phase==='pre'?[...scene.lines,{faceoff:true}]:scene.lines
+  }
   function prepare(){
     const scene=dialogue(novel,chapter)
     flashback=scene.history[0]
-    lines=flashback?.lines||scene.lines
+    lines=sequence(scene)
     rival=flashback?.rival||chapter.rival
     const {phase,index,script,place,done,hero,choices,stamps}=chapter
     const step=flashback?.memory??index
     const stage=flashback?tour[step]:place
-    const part=flashback?'회상':done?'ENDING '+(scene.branch?'B':'A'):phase==='post'?'승리 후':chapter.label
+    const part=flashback?'회상':done?'ENDING '+(scene.branch?'B':'A'):phase==='post'?script.round+' 종료':script.round
     root.dataset.index=index
     root.dataset.phase=phase
     series.replaceChildren(make('b','',part),script.story)
@@ -121,6 +128,9 @@ export function storyBook({portrait,back,go,cue,visit}){
     replay.hidden=done||!!flashback
     mission.replaceChildren(icon(Star),done?'도시 도장 '+tour.filter((_,i)=>stamps&(1<<i)).length+' / 6':place.task)
     mission.hidden=!!flashback||phase==='post'
+    if(phase==='pre'&&!flashback){
+      pairing.replaceChildren(make('strong','',name(hero)),make('i','','VS'),make('strong','',name(rival)))
+    }
     const unanswered=lines.findIndex(l=>l.pick!==undefined&&choices[l.pick]===undefined)
     position=Math.min(chapter.line,unanswered<0?lines.length-1:unanswered)
   }
@@ -147,7 +157,7 @@ export function storyBook({portrait,back,go,cue,visit}){
       bookmark()
       if(!flashback&&chapter.phase==='pre')return depart()
     }else{
-      lines=dialogue(novel,chapter).lines
+      lines=sequence(dialogue(novel,chapter))
       position++
     }
     render()
@@ -157,16 +167,17 @@ export function storyBook({portrait,back,go,cue,visit}){
     const pose=id+'-'+mood
     if(node.dataset.pose!==pose){
       node.dataset.pose=pose
-      // The SVG consists only of the game's own drawing commands.
-      node.innerHTML=cutIn(id,mood)
+      node.replaceChildren(shoot(id,mood,node===left?'lead':'guest'))
     }
     node.classList.toggle('quiet',dim)
   }
-  function pose({who,mood}){
+  function pose({who,mood,match}){
     const hero=chapter.hero
-    const guest=typeof who==='number'&&who!==hero?who:rival
-    portraitPose(left,hero,who===hero?mood:'neutral',!!who&&who!==hero)
-    portraitPose(right,guest,who===guest?mood:'neutral',!!who&&who!==guest)
+    const guest=partner(lines,position,hero,rival,chapter.phase)
+    right.hidden=!guest
+    cast.classList.toggle('solo',!guest)
+    portraitPose(left,hero,match?'ready':who===hero?mood:'neutral',!!who&&who!==hero)
+    if(guest)portraitPose(right,guest,match?'ready':who===guest?mood:'neutral',!!who&&who!==guest)
     root.dataset.side=who===hero?'left':who===guest?'right':'narrator'
   }
   function schedule(){
@@ -209,11 +220,15 @@ export function storyBook({portrait,back,go,cue,visit}){
     choosing=item.pick!==undefined&&chapter.choices[item.pick]===undefined
     if(choosing||last)toggle(false)
     const current=choosing?lines[position-1]:item
-    const speech=current.pick===undefined?speaker(current,chapter.hero,rival):
+    const match=!!current.faceoff
+    const speech=match?{match,text:chapter.script.stakes}:current.pick===undefined?speaker(current,chapter.hero,rival):
       {who:'나의 선택',text:current.options[chapter.choices[current.pick]]}
     pose(speech)
-    tag.textContent=name(speech.who)||'이야기'
-    count.textContent=choosing?'선택 '+(item.pick+1)+' / 3':two(position+1)+' / '+two(lines.length)
+    root.classList.toggle('faceoff',match)
+    pairing.hidden=!match
+    tag.textContent=match?chapter.place.name+'  ·  '+chapter.script.round:name(speech.who)||name(chapter.hero)+'  ·  독백'
+    const length=lines.length-(lines.at(-1).faceoff?1:0)
+    count.textContent=match?'2라운드 선취  ·  패자 탈락':choosing?'선택 '+(item.pick+1)+' / 3':two(position+1)+' / '+two(length)
     options.hidden=!choosing
     options.replaceChildren()
     if(choosing)item.options.forEach((label,i)=>{
@@ -223,12 +238,13 @@ export function storyBook({portrait,back,go,cue,visit}){
       options.append(option)
     })
     play.hidden=choosing
-    play.replaceChildren(last?lastLabel():'다음',icon(last&&chapter.done?RotateCcw:ArrowRight))
+    const enter=lines[position+1]?.faceoff
+    play.replaceChildren(last?lastLabel():enter?'링으로':'다음',icon(last&&chapter.done?RotateCcw:ArrowRight))
     skip.disabled=auto.disabled=choosing||last
     root.classList.toggle('question',choosing)
     root.classList.toggle('last',last&&!choosing)
     bookmark()
-    type(speech.text,instant||choosing)
+    type(speech.text,instant||choosing||match)
     title.focus({preventScroll:true})
   }
   function advance(allowLeave){
@@ -262,7 +278,7 @@ export function storyBook({portrait,back,go,cue,visit}){
       const canVisit=completed&&i!==index
       const chip=make(canVisit?'button':'div')
       if(canVisit)chip.onclick=()=>visit(i)
-      chip.append(make('b','',two(i+1)+'  '+tour[i].name),make('span','',i>checkpoint?'잠김':title))
+      chip.append(make('b','',route[i].round+'  '+tour[i].name),make('span','',i>checkpoint?'잠김':title))
       if(stamped)chip.append(icon(Star))
       chip.append(make('em','',i===index?'현재':completed?'재방문':i===checkpoint?'다음':''))
       if(i===index)stop.setAttribute('aria-current','step')
@@ -288,6 +304,7 @@ export function storyBook({portrait,back,go,cue,visit}){
     const {hero,index,phase,choices,route}=chapter
     function add(items,other){
       for(const item of items){
+        if(item.faceoff)continue
         if(item.pick!==undefined){
           if(choices[item.pick]!==undefined)contents.append(make('p','chosen','선택 · '+item.options[choices[item.pick]]))
           continue

@@ -362,7 +362,9 @@ function cave(slot,s,b){
       [.156,.126,.121,.008],[.217,.104,.102],[.248,.071,.067]],12,.83)
     blob(blush,[.103,.053,0],[.081,.097,.125],[],1)
     const lip=(t,y)=>[.191-.059*t*t,y+.057*t*t,.114*t]
-    for(let i=-4;i<4;i++){
+    if(b.focused){
+      for(const k of sides)stick(b,cocoa,[.186,.016,0],[.169,.012,k*.07],.005,.004)
+    }else for(let i=-4;i<4;i++){
       const a=i/4, c=(i+1)/4
       const depth=t=>.059-.039*t*t
       patch(cocoa,lip(a,-depth(a)),lip(c,-depth(c)),lip(c,.047),lip(a,.047))
@@ -370,7 +372,7 @@ function cave(slot,s,b){
       patch(0x210f1a,tooth(a,.004-depth(a)),tooth(c,.004-depth(c)),tooth(c,.007+.02*c*c),tooth(a,.007+.02*a*a))
       patch(ivory,tooth(a+.007,.008+.021*a*a),tooth(c-.007,.008+.021*c*c),tooth(c-.007,.041),tooth(a+.007,.041))
     }
-    blob(0xdb4342,[.186,-.031,0],[.011,.018,.059],[],1)
+    if(!b.focused)blob(0xdb4342,[.186,-.031,0],[.011,.018,.059],[],1)
     blob(hair,[.129,-.034,0],[.049,.035,.061],[],1)
     for(const k of sides){
       const p=(x,y,z)=>[x,y,z*k]

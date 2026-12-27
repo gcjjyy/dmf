@@ -4,7 +4,7 @@ import {roster} from '../src/roster.js'
 import {chapters,ending,storyTitle} from '../src/story-script.js'
 
 const ids=roster.map(f=>f.id)
-const chapterLimits={title:16,loss:44}
+const chapterLimits={title:16,story:12,loss:44,stakes:42}
 const endingLimits={title:24}
 function checkText(page,limits,where){
   for(const [key,max] of Object.entries(limits)){
@@ -20,7 +20,7 @@ test('every fighter has six distinct opponents and a personal ending',()=>{
   assert.equal(storyTitle,'월드 서킷')
   assert.equal(ids.length,12)
   const byStage=Array.from({length:6},()=>new Set())
-  const lines=new Set(),endings=new Set(),stories=new Set()
+  const stakes=new Set(),lines=new Set(),endings=new Set(),stories=new Set()
   for(const {id,name} of roster){
     const route=chapters(id)
     stories.add(route[0].story)
@@ -32,6 +32,8 @@ test('every fighter has six distinct opponents and a personal ending',()=>{
       byStage[i].add(page.rival)
       checkText(page,chapterLimits,name+' '+(i+1))
       lines.add(page.loss)
+      stakes.add(page.stakes)
+      assert.equal(page.round,['64강','32강','16강','8강','준결승','결승'][i])
     }
     for(const choices of ['000','111']){
       const end=ending(id,choices)
@@ -44,6 +46,7 @@ test('every fighter has six distinct opponents and a personal ending',()=>{
   assert.equal(stories.size,12)
   assert.equal(endings.size,ids.length*2)
   assert.equal(lines.size,ids.length*6)
+  assert.equal(stakes.size,ids.length*6)
 })
 
 test('reading a route again starts with the original script',()=>{

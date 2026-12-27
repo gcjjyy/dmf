@@ -8,7 +8,7 @@ function browserStorage(){
 }
 function slot(hero,difficulty){
   if(Number.isInteger(hero)&&hero>=1&&hero<=12&&Number.isInteger(difficulty)&&difficulty>=0&&difficulty<=2)
-    return 'dmf.story.2.'+hero+'.'+difficulty
+    return 'dmf.story.3.'+hero+'.'+difficulty
 }
 function decode(text){
   if(text)try{
@@ -32,7 +32,17 @@ export function storyProgress(storage=browserStorage()){
     // Read again before each win in case another tab already finished it.
     // If writes fail, keep playing in memory and still load untouched slots.
     if(key&&storage&&(persistent||!memory.has(key))){
-      try{memory.set(key,decode(storage.getItem(key)))}
+      try{
+        const saved=storage.getItem(key)
+        let state=decode(saved)
+        if(saved===null){
+          // The event challenges have not changed. Line numbers and choices
+          // from the previous edition refer to entirely different events.
+          const {stamps}=decode(storage.getItem(key.replace('dmf.story.3.','dmf.story.2.')))
+          if(stamps)state={...first,stamps}
+        }
+        memory.set(key,state)
+      }
       catch{storage=null;persistent=false}
     }
     return {...(memory.get(key)||first)}
