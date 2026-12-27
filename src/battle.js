@@ -234,23 +234,19 @@ function beginLocal(){
   setMode('cpu')
   letters()
 }
-function openChapter(revisit,after=false){
-  chapter=after?{...chapter,phase:'post',line:0}:book.read(picks[0],difficulty,revisit)
+function openChapter(revisit){
+  chapter=book.read(picks[0],difficulty,revisit)
   seat=0
   match=createMatch(chapter.hero,chapter.rival)
   match.phase='select'
   match.hour=chapter.hour
   match.city=chapter.place.id
-  match.dialogue=true
+  match.backdropOnly=true
   setMode('chapter')
   book.show(chapter)
 }
 function playChapter(){
   if(book.flying)return book.land()
-  if(chapter.phase==='post'){
-    book.continue(chapter)
-    return openChapter()
-  }
   if(chapter.done){
     book.restart(chapter)
     return openChapter()
@@ -316,12 +312,12 @@ function finish(s,result){
     if(won){
       const earned=challenge(chapter.index,s)
       book.won(chapter,earned)
-      action='뒷이야기 보기'
+      action=chapter.revisit?'여정 복귀':chapter.index===chapter.count-1?'우승 기록':'다음 도시'
       if(earned)lines.push('★ '+chapter.place.name+' 도장 획득')
       if(!book.persistent)lines.push('이 페이지를 닫으면 진행 상황이 사라집니다.')
-    }else lines.push(even?'두 선수 모두 물러서지 않았다.':name(opponent.id)+'  “'+chapter.script.loss+'”')
+    }
     return dialog(chapter.place.name+'  /  '+chapter.label,even?'무승부':won?'승리':'패배',lines.join('\n\n'),
-      action,won?()=>openChapter(undefined,true):beginStoryFight)
+      action,won?()=>openChapter():beginStoryFight)
   }
   if(mine.best>1)lines.push('최다 콤보 '+mine.best+'타 · 최대 피해 '+mine.peak)
   if(result)lines.push(even?'비긴 대전은 전적에 남지 않습니다.':'내 전적 '+record(result.totals[seat]))
@@ -395,7 +391,7 @@ function resume(){
   paused=false;last=0;close()
 }
 function pause(){
-  if(mode==='chapter'&&book.closeLog())return
+  if(mode==='chapter'&&book.closeItinerary())return
   if(mode==='guide'||mode==='chapter')return lobby()
   if(finished)return performance.now()-opened>400&&$('back').click()
   if(mode==='online'&&network)return quit()
@@ -549,10 +545,6 @@ function animate(now){
     if(mode==='lobby'){
       match.city=way==='story'?chapter.place.id:undefined
       match.hour=way==='story'?chapter.hour:undefined
-    }else if(mode==='chapter'){
-      const memory=book.memoryCity
-      match.city=memory?.id??chapter.place.id
-      match.hour=memory?.hour??chapter.hour
     }
     for(const [i,f] of match.fighters.entries()){
       f.id=players?players[i].fighter:parade&&i===1?1+Math.floor(now/700)%roster.length:

@@ -295,9 +295,8 @@ export function arena(canvas){
   function draw(state,elapsed){
     const {fighters:[a,b],tick,phase}=state,aspect=w/h,quiet=!!calm?.matches
     decorate(state)
-    // During a conversation the cut-ins take the fighters' place. Keep the
-    // city moving without rigging or rendering the models underneath them.
-    if(state.dialogue){
+    // The matchup and champion screens draw their own 3D close-ups.
+    if(state.backdropOnly){
       const k=canvas.height/540
       c.setTransform(k,0,0,k,canvas.width/2,0)
       sky(c,0,0,quiet?0:tick,270*aspect)

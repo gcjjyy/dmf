@@ -104,44 +104,35 @@ test('a repeat visit can earn a missing stamp without advancing or rolling back'
   assert.equal(book.win(1,1,-1,true).stamps,1)
 })
 
-test('a scene keeps its place through a loss, win, reload and second trip',()=>{
-  const storage=store(),a=storyProgress(storage),b=storyProgress(storage)
-  a.bookmark(1,1,0,'pre',7,'1')
-  assert.deepEqual(b.load(1,1),{...first,line:7,choices:'1'})
-  a.win(1,1,0,true,'1')
-  assert.deepEqual(b.load(1,1),{...second,stamps:1,choices:'1',after:true})
-  b.bookmark(1,1,0,'post',2,'1')
-  a.bookmark(1,1,0,'pre',4,'0')
-  assert.equal(a.load(1,1).line,2)
-  b.continue(1,1,0)
-  assert.deepEqual(a.load(1,1),{...second,stamps:1,choices:'1'})
-  for(let i=1;i<6;i++){
-    a.win(1,1,i,false,'101'.slice(0,Math.ceil((i+1)/2)))
-    a.continue(1,1,i)
-  }
-  b.win(1,1,2,true,'00')
-  assert.deepEqual(a.load(1,1),{...ending,stamps:5,choices:'101'})
-  assert.deepEqual(a.restart(1,1),{index:0,stamps:5,cleared:true})
+test('existing saves resume at the next city after a win and shed obsolete fields on write',()=>{
+  const storage=store(),key='dmf.story.3.1.1'
+  storage.setItem(key,JSON.stringify({...second,stamps:1,after:true,line:2,choices:'1'}))
+  const page=storyProgress(storage)
+  assert.deepEqual(page.load(1,1),{...second,stamps:1})
+  const next={index:2,cleared:false,stamps:3}
+  assert.deepEqual(page.win(1,1,1,true),next)
+  assert.deepEqual(JSON.parse(storage.getItem(key)),next)
+  assert.deepEqual(storyProgress(storage).load(1,1),next)
 })
 
-test('a malformed bookmark cannot skip a question or force an ending',()=>{
-  const storage=store(),a=storyProgress(storage)
-  storage.setItem('dmf.story.3.2.1',JSON.stringify({...first,after:true,line:-2,choices:'abc'}))
-  assert.deepEqual(a.load(2,1),first)
-  a.bookmark(2,1,1,'pre',5,'0')
-  assert.deepEqual(a.load(2,1),first)
-  a.bookmark(2,1,0,'pre',4,'111')
-  assert.deepEqual(a.load(2,1),first)
+test('completed saves allow stamp collection without replaying the final or losing the clear',()=>{
+  const storage=store(),key='dmf.story.3.2.1'
+  storage.setItem(key,JSON.stringify({...ending,stamps:59,after:true,line:7,choices:'101'}))
+  const page=storyProgress(storage)
+  assert.deepEqual(page.load(2,1),{...ending,stamps:59})
+  assert.deepEqual(page.win(2,1,2,true),{...ending,stamps:63})
+  assert.deepEqual(page.restart(2,1),{index:0,cleared:true,stamps:63})
+  assert.deepEqual(storyProgress(storage).load(2,1),{index:0,cleared:true,stamps:63})
 })
 
-test('the rewritten tournament keeps old city stamps but never assigns old decisions to a new script',()=>{
+test('the previous tournament contributes only its stamps until the first new save',()=>{
   const storage=store()
   const old=JSON.stringify({index:6,cleared:true,choices:'111',stamps:39,line:5})
   storage.setItem('dmf.story.2.1.2',old)
   const page=storyProgress(storage)
   assert.deepEqual(page.load(1,2),{...first,stamps:39})
   assert.deepEqual(page.load(1,1),first)
-  page.bookmark(1,2,0,'pre',3,'')
-  assert.deepEqual(storyProgress(storage).load(1,2),{...first,stamps:39,line:3})
+  page.win(1,2,0)
+  assert.deepEqual(storyProgress(storage).load(1,2),{...second,stamps:39})
   assert.equal(storage.getItem('dmf.story.2.1.2'),old)
 })

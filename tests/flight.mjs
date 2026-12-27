@@ -1,5 +1,5 @@
 // Exercise all six routes at known animation times, independently of saves,
-// dialogue and round outcomes. The test page drives only the flight clock.
+// round outcomes. The test page drives only the flight clock.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {host} from './host.mjs'
