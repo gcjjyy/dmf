@@ -295,6 +295,16 @@ export function arena(canvas){
   function draw(state,elapsed){
     const {fighters:[a,b],tick,phase}=state,aspect=w/h,quiet=!!calm?.matches
     decorate(state)
+    // During a conversation the cut-ins take the fighters' place. Keep the
+    // city moving without rigging or rendering the models underneath them.
+    if(state.dialogue){
+      const k=canvas.height/540
+      c.setTransform(k,0,0,k,canvas.width/2,0)
+      sky(c,0,0,quiet?0:tick,270*aspect)
+      roof(c,540*aspect,0,155)
+      last={tick,phase}
+      return
+    }
     const reset=!last||tick<last.tick-12||phase==='intro'&&last.phase!=='intro'
     // In a window of another shape the camera takes its place at once. A paused
     // match would never let it get there.

@@ -1,136 +1,125 @@
-// An equirectangular chart. The coast is Natural Earth 1:110m land, in
-// twentieths of a degree, north up. See /map-license.txt for attribution.
-import coast from './coastline.txt?raw'
-import {leg,tour} from './world.js'
+import {createElement,Plane,ChevronsRight} from 'lucide'
+import {leg} from './world.js'
 import {make} from './hud.js'
 import {roster} from './roster.js'
-import {clamp,smooth} from './arena-paint.js'
+import {clamp,smooth,tau} from './arena-paint.js'
+import {dot,poly,rect} from './story-brushes.js'
+import {atlas} from './flight-atlas.js'
+import {sticker} from './flight-stickers.js'
+import {airliner,weather} from './flight-air.js'
 import './flight.css'
 
 const two=n=>String(n).padStart(2,'0')
 const mix=(a,b,t)=>a+(b-a)*t
-const orange='#ff6038',ice='#66ecf5',ink='#081330'
-const tau=Math.PI*2
-let land,jet
+const orange='#ff5c2e',ice='#73f3f4',ink='#101932',ivory='#fff8dc'
 
-function chart(canvas,index){
-  const c=canvas.getContext('2d')
-  land??=new Path2D(coast)
-  jet??=new Path2D('M27 0 Q24 -4 17 -4 L7 -4 -8 -23 -14 -23 -7 -4 -17 -3 -23 -10 -26 -10 -24 0 -26 10 -23 10 -17 3 -7 4 -14 23 -8 23 7 4 17 4 Q24 4 27 0Z')
-  const {path,from,to}=leg(index)
-  const xs=path.map(p=>p[0]),ys=path.map(p=>p[1])
-  const left=Math.min(...xs),top=Math.max(...ys),dx=Math.max(...xs)-left,dy=top-Math.min(...ys)
-  const cx=left+dx/2,cy=clamp(top-dy/2,-46,dx>140?23:60)
-  let w,h,scale,last,map
-  function background(zoom){
-    if(zoom===last)return
-    last=zoom
-    const factor=zoom/20
-    map??=document.createElement('canvas')
-    map.width=canvas.width;map.height=canvas.height
-    const g=map.getContext('2d')
-    g.scale(scale,scale)
-    const sea=g.createLinearGradient(0,0,0,h)
-    sea.addColorStop(0,'#0c1935');sea.addColorStop(.58,'#103052');sea.addColorStop(1,'#091730')
-    g.fillStyle=sea;g.fillRect(0,0,w,h)
-    g.translate(w/2-cx*zoom,h/2+cy*zoom)
-    const step=zoom*(zoom>12?5:zoom>4?15:30)
-    g.strokeStyle='#70d8ff23';g.lineWidth=1;g.beginPath()
-    for(let x=-step*16;x<=zoom*540;x+=step){g.moveTo(x,-h-zoom*90);g.lineTo(x,h+zoom*90)}
-    for(let y=-Math.ceil((h+zoom*90)/step)*step;y<=h+zoom*90;y+=step){g.moveTo(-zoom*550,y);g.lineTo(zoom*550,y)}
-    g.stroke()
-    const tile=document.createElement('canvas')
-    tile.width=tile.height=6
-    const dots=tile.getContext('2d')
-    dots.fillStyle='#b0f1e32b';dots.fillRect(0,0,2,2)
-    for(let k=-1;k<=1;k++){
-      g.save()
-      g.translate(360*k*zoom,0)
-      g.scale(factor,factor)
-      g.lineJoin='round'
-      g.lineWidth=6/factor;g.strokeStyle='#5ee6e522';g.stroke(land)
-      g.fillStyle='#22758a';g.fill(land,'evenodd')
-      g.strokeStyle='#59c9d6';g.lineWidth=1/factor;g.stroke(land)
-      g.save();g.clip(land,'evenodd')
-      g.resetTransform();g.scale(scale,scale)
-      g.fillStyle=g.createPattern(tile,'repeat')
-      g.fillRect(0,0,w,h)
-      g.restore();g.restore()
-    }
+function compass(c,w,unit,angle,side){
+  c.save()
+  c.translate(side>0?w-48*unit:48*unit,50*unit)
+  c.scale(unit,unit);c.rotate(angle)
+  dot(c,'#172749b8',0,0,25)
+  for(let i=0;i<16;i++){
+    rect(c,'#fbffedc7',-1,19,2,i%4?2:5)
+    c.rotate(tau/16)
   }
-  function ring(x,y,r,color,fill=false){
-    c.beginPath();c.arc(x,y,r,0,tau)
-    if(fill){c.fillStyle=color;c.fill()}
-    else{c.lineWidth=1.5;c.strokeStyle=color;c.stroke()}
+  poly(c,ivory,-5,0,0,20,5,0)
+  poly(c,orange,-6,2,0,-21,6,2)
+  poly(c,'#982941',0,-21,6,2,0,0)
+  dot(c,ink,0,1,3)
+  c.fillStyle=ivory;c.font='700 16px sans-serif';c.textAlign='center'
+  c.lineWidth=4;c.strokeStyle=ink;c.strokeText('N',0,-26);c.fillText('N',0,-26)
+  c.restore()
+}
+
+function pin(c,[x,y],city,target,side,time,unit){
+  const color=target?'#ff7848':ice,pulse=(time%1030)/1030
+  c.save();c.translate(x,y);c.scale(unit,unit)
+  const dx=side*55
+  c.shadowColor='#071332aa';c.shadowBlur=4;c.shadowOffsetY=3
+  c.drawImage(sticker(city.id),dx-63,-87,126,106)
+  c.shadowColor='transparent'
+  c.fillStyle=ink;c.font='900 22px "Noto Sans KR Variable",sans-serif'
+  const half=Math.ceil(c.measureText(city.name).width/2)+22
+  const tag=(color,offset,pad)=>{
+    c.beginPath();c.roundRect(dx-half-pad,9+offset-pad,2*half+2*pad,37+2*pad,6)
+    c.fillStyle=color;c.fill()
   }
+  tag('#15213bac',4,3);tag(ink,0,3);tag(target?orange:ink,0,0)
+  c.textAlign='center';c.textBaseline='middle';c.fillStyle=target?'#fff':ice
+  c.fillText(city.name,dx,26)
+  c.globalAlpha=1-pulse
+  dot(c,color,0,0,9+pulse*22)
+  c.globalAlpha=1
+  dot(c,ink,0,0,12);dot(c,color,0,0,9);dot(c,'#fffff8',0,0,4)
+  c.restore()
+}
+
+function route(c,course,progress,unit){
+  const n=progress*(course.length-1),i=Math.min(course.length-2,Math.floor(n))
+  const [x,y]=course[i].map((a,k)=>mix(a,course[i+1][k],n-i))
+  const bearing=Math.atan2(course[i+1][1]-course[i][1],course[i+1][0]-course[i][0])
+  c.lineJoin=c.lineCap='round'
+  const stroke=(color,w)=>{c.strokeStyle=color;c.lineWidth=w*unit;c.stroke()}
+  c.beginPath()
+  for(const point of course)c.lineTo(...point)
+  stroke('#09173655',8)
+  c.setLineDash([6*unit,12*unit])
+  stroke('#0d1e41cc',7);stroke(ivory,3.6)
+  c.setLineDash([])
+  c.beginPath()
+  for(let j=0;j<=i;j++)c.lineTo(...course[j])
+  c.lineTo(x,y)
+  stroke('#361933be',10);stroke(orange,7);stroke('#ffdf75',2)
+  return {x,y,bearing}
+}
+
+function chart(canvas,{path,from,to}){
+  const c=canvas.getContext('2d',{alpha:false})
+  let w,h,scale,map,unit,last
   return (elapsed,travel,focus)=>{
     const ratio=Math.min(2,devicePixelRatio||1)
     if(canvas.clientWidth!==w||canvas.clientHeight!==h||scale!==ratio){
       w=canvas.clientWidth;h=canvas.clientHeight;scale=ratio
       canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale)
-      last=null
-    }
+      if(!w||!h)return
+      unit=clamp(Math.min(w/1000,h/365),h>w?.66:.54,1.78)
+      map=atlas(path,w,h,unit)
+      const a=map.course[0],b=map.course.at(-1),dx=Math.abs(a[0]-b[0])
+      // The painted arc rises off the ground. Endpoints stay exactly on
+      // their projected coordinates, including in the reduced-motion frame.
+      const lift=Math.min(h*.23,dx*.23)
+      const bend=h>w?Math.min(dx*.19,w*.11)*Math.sign((a[0]-b[0])*(a[1]-b[1])):0
+      map.course.forEach((pt,i)=>{
+        const u=Math.sin(Math.PI*i/(path.length-1))
+        pt[1]-=lift*u
+        pt[0]+=bend*u
+      })
+      map.ships=map.ships.filter(([x,y])=>map.course.every(([u,v])=>
+        Math.hypot(x*w/map.terrain.width-u,y*h/map.terrain.height-v)>72*unit))
+    }else if(elapsed===last)return
     if(!w||!h)return
-    const far=Math.max(w/352,h/177)
-    const close=Math.min((w-Math.min(w*.31,230))/Math.max(dx,23),(h-Math.min(h*.48,145))/Math.max(dy+2*Math.abs(cy-top+dy/2),12))
-    const zoom=mix(Math.min(far,close),close,focus)
-    background(zoom)
-    c.setTransform(1,0,0,1,0,0)
-    c.drawImage(map,0,0)
-    c.scale(scale,scale)
-    const project=([x,y])=>[w/2+(x-cx)*zoom,h/2-(y-cy)*zoom]
-    const dots=path.map(project)
-    // A modest lift makes short hops readable even at the world view.
-    const lift=Math.min(h*.13,(90-top)*zoom*.6,Math.abs(dots[0][0]-dots.at(-1)[0])*.23)
-    dots.forEach((pt,i)=>{pt[1]-=lift*Math.sin(Math.PI*i/(dots.length-1))})
-    for(const city of tour){
-      if(city===from||city===to)continue
-      const [x,y]=project([city.lon+360*Math.round((cx-city.lon)/360),city.lat])
-      ring(x,y,5,ink,true);ring(x,y,3,'#9edce2',true)
-    }
-    const progress=travel*(dots.length-1),i=Math.min(dots.length-2,Math.floor(progress))
-    const [x,y]=dots[i].map((a,k)=>mix(a,dots[i+1][k],progress-i))
-    c.lineJoin=c.lineCap='round'
-    c.beginPath()
-    for(const point of dots)c.lineTo(...point)
-    c.setLineDash([4,7]);c.strokeStyle='#ddfaffbd';c.lineWidth=2;c.stroke();c.setLineDash([])
-    c.beginPath()
-    for(let j=0;j<=i;j++)c.lineTo(...dots[j])
-    c.lineTo(x,y)
-    c.lineWidth=7;c.strokeStyle='#3011209e';c.stroke()
-    c.lineWidth=4;c.strokeStyle=orange;c.stroke()
-    c.lineWidth=1.2;c.strokeStyle='#fff3bd';c.stroke()
-    const small=h<250||w<510,fs=small?14:19
-    function pin([px,py],name,target){
-      const color=target?'#ff7046':ice
-      const pulse=(elapsed%900)/900
-      c.save()
-      c.globalAlpha=1-pulse
-      ring(px,py,8+pulse*24,color)
-      c.restore()
-      ring(px,py,8,ink,true);ring(px,py,6,color,true);ring(px,py,2.7,'#fff',true)
-      if(focus<.42&&!target)return
-      c.font='850 '+fs+'px "Noto Sans KR Variable",sans-serif'
-      const len=c.measureText(name).width+24,high=fs+14
-      const vertical=dy>dx&&py<h/2
-      const lx=clamp(px-(vertical?len+15:len/2),4,w-len-4)
-      const ly=vertical?Math.max(3,py-high/2):py+high+17>h?py-high-14:py+14
-      c.beginPath();c.roundRect(lx,ly,len,high,4)
-      c.fillStyle=target?color:ink;c.fill()
-      c.fillStyle=target?ink:'#f2ffff';c.textAlign='center';c.textBaseline='middle'
-      c.fillText(name,lx+len/2,ly+high/2)
-    }
-    pin(dots[0],from.name,false);pin(dots.at(-1),to.name,true)
+    last=elapsed
+    const points=map.course,a=points[0],b=points.at(-1),side=Math.sign(a[0]-b[0])
+    const inAir=Math.sin(travel*Math.PI)
+    const zoom=1+.045*focus+.10*inAir
+    const cx=mix(a[0],b[0],travel),cy=mix(a[1],b[1],travel)
+    const project=([x,y])=>[cx+(x-cx)*zoom,cy+(y-cy)*zoom]
+    const course=points.map(project)
+    c.setTransform(scale,0,0,scale,0,0)
+    c.imageSmoothingEnabled=false
+    c.save()
+    c.translate(cx*(1-zoom),cy*(1-zoom));c.scale(zoom,zoom)
+    c.drawImage(map.terrain,0,0,w,h)
+    weather(c,map,w,h,elapsed,unit)
+    c.restore()
+    compass(c,w,unit,map.angle,a[1]<b[1]?-side:side)
+    const {x,y,bearing}=route(c,course,travel,unit)
+    pin(c,course[0],from,false,side,elapsed,unit)
+    pin(c,course.at(-1),to,true,-side,elapsed,unit)
     if(travel<1){
-      c.save();c.translate(x,y)
-      c.rotate(Math.atan2(dots[i+1][1]-dots[i][1],dots[i+1][0]-dots[i][0]))
-      const size=small?.68:1.03
-      c.scale(size,size)
-      c.shadowColor='#04132e';c.shadowBlur=7;c.lineWidth=3;c.strokeStyle='#0d2845';c.stroke(jet)
-      c.fillStyle='#fffbdc';c.fill(jet);c.shadowBlur=0
-      c.fillStyle=orange;c.fillRect(-18,-3,8,6)
-      c.fillStyle='#245880';c.fillRect(16,-2.8,4,5.6)
-      c.restore()
+      c.imageSmoothingEnabled=true
+      const size=unit*(.52+.5*smooth(inAir*1.8))*smooth((1-travel)*55)
+      airliner(c,x,y,bearing,size,13+inAir*21)
     }
   }
 }
@@ -139,11 +128,12 @@ function chart(canvas,index){
 // this animation must never bring the old chapter back over an online match.
 export function flight({portrait,arrive,cue}){
   const root=make('section'),canvas=make('canvas'),banner=make('div','departure'),footer=make('div','arrival')
-  const skip=make('button','','건너뛰기  ›'),track=make('i','track')
+  const skip=make('button','','건너뛰기'),track=make('i','track')
+  skip.append(createElement(ChevronsRight,{'aria-hidden':'true'}))
   root.id='flight';root.hidden=true;skip.id='land'
   root.setAttribute('aria-label','월드 서킷 비행 지도')
   canvas.setAttribute('aria-hidden','true')
-  root.append(banner,canvas,footer,track)
+  root.append(banner,canvas,footer)
   document.querySelector('main').append(root)
   let frame=0
   const close=()=>{
@@ -158,31 +148,49 @@ export function flight({portrait,arrive,cue}){
   canvas.onclick=land
   function open({index,hero,rival,script,count}){
     close()
-    const {from,to,km}=leg(index)
-    const tag=make('div','flightTag'),dest=make('b','',to.name),route=make('div','flightRoute')
-    dest.id='destination'
+    const journey=leg(index),{from,to,km}=journey
+    const tag=make('div','flightTag'),route=make('div','flightRoute'),stage=make('div','flightNumber')
     tag.append(make('strong','','WORLD CIRCUIT'),make('span','',script.story))
-    route.append(make('span','',from.name),make('em','','➜'),dest)
-    banner.replaceChildren(tag,route,make('strong','flightNumber',index===count-1?'FINAL':'STAGE '+two(index+1)))
+    for(const city of [from,to]){
+      const stop=make('span'),title=make('b','',city.name)
+      if(city===to){
+        const arrow=make('i')
+        arrow.append(createElement(Plane,{'aria-hidden':'true'}))
+        route.append(arrow)
+        title.id='destination'
+      }
+      stop.append(title,make('small','',city.en))
+      route.append(stop)
+    }
+    const steps=make('div')
+    for(let n=0;n<count;n++)steps.append(make('i',n===index?'current':n<index?'done':''))
+    stage.append(make('strong','',index===count-1?'FINAL':'STAGE '+two(index+1)),steps)
+    banner.replaceChildren(tag,route,stage)
     const badge=make('div','rival'),img=make('img'),copy=make('div'),meter=make('div','distance')
     img.src=portrait(rival);img.alt='';img.style.backgroundColor=roster[rival-1].color
-    copy.append(make('span','',to.venue),make('b','',roster[rival-1].name))
+    copy.append(make('span','',to.country+' · '+to.venue),make('b','',roster[rival-1].name))
     badge.append(img,copy)
-    const distance=make('b')
-    meter.append(make('span','',roster[hero-1].name+' · '+two(index+1)+' / '+two(count)),distance)
+    // Reserve the distance row before measuring the canvas. An empty row
+    // would resize a portrait chart and rebuild its terrain one frame later.
+    const distance=make('b','','0 km'),progressBar=make('div','runway')
+    progressBar.append(track)
+    meter.append(make('span','',roster[hero-1].name+' · '+two(index+1)+' / '+two(count)),distance,progressBar)
     footer.replaceChildren(badge,meter,skip)
     root.hidden=false
     skip.focus({preventScroll:true})
-    const render=chart(canvas,index),still=matchMedia('(prefers-reduced-motion: reduce)').matches
-    let start,arrived=false
+    const render=chart(canvas,journey),still=matchMedia('(prefers-reduced-motion: reduce)').matches
+    let start,arrived=false,previous
     function animate(now){
       if(root.hidden)return
       start??=now
       const time=now-start,t=still?1:clamp((time-510)/2090)
       const progress=smooth(t)
       render(still?0:time,progress,still?1:smooth(time/870))
-      track.style.transform='scaleX('+progress+')'
-      distance.textContent=Math.round(km*progress).toLocaleString('ko-KR')+' km'
+      if(progress!==previous){
+        track.style.transform='scaleX('+progress+')'
+        distance.textContent=Math.round(km*progress).toLocaleString('ko-KR')+' km'
+        previous=progress
+      }
       if(t===1&&!arrived){arrived=true;cue('confirm')}
       if(time>=(still?1150:3420))land()
       else frame=requestAnimationFrame(animate)

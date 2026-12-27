@@ -5,6 +5,7 @@ import {chromium} from 'playwright'
 import {host,patience} from './host.mjs'
 import {roster} from '../src/roster.js'
 import {tour} from '../src/world.js'
+import {ending,novelFor} from '../src/story-script.js'
 
 const own=await host()
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--disable-webgl','--disable-gpu']})
@@ -41,8 +42,32 @@ try{
     assert.equal(await page.getAttribute('#storyPanel','data-index'),String(index))
     assert.ok(!await page.isVisible('#hud'))
     assert.ok(!await page.isVisible('#pad'))
-    assert.equal(await page.locator('#storyPanel .speech').count(),index===6?1:2)
-    assert.equal(await text('storyGo'),index===6?'처음부터 다시':'대전 시작')
+    assert.equal(await page.locator('#storyPanel .cast svg').count(),2)
+    assert.equal(await text('storyGo'),'다음')
+  }
+  async function skipToEnd(index,choice=1){
+    await click('storySkip')
+    if(index<6&&index%2===0){
+      const options=page.locator('#storyPanel .answers button')
+      assert.equal(await options.count(),2)
+      assert.ok(!await page.isVisible('#storyGo'))
+      const pick=novelFor(8).bouts[index].pre.find(item=>item.pick!==undefined)
+      assert.match(await options.nth(choice).textContent(),new RegExp(pick.options[choice]))
+      if(index===0){
+        await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('ArrowDown')
+        await page.keyboard.press('Enter')
+      }else await options.nth(choice).click()
+      assert.ok(!await page.isVisible('#storyPanel .answers'))
+      await click('storySkip')
+    }
+  }
+  async function after(index,revisit=false){
+    await page.waitForSelector('#storyPanel[data-phase=post]')
+    assert.equal(await page.getAttribute('#storyPanel','data-index'),String(index))
+    await click('storySkip')
+    assert.equal(await text('storyGo'),revisit?'여정 복귀':index===5?'엔딩 보기':'다음 도시')
+    await click('storyGo')
   }
   const result=async winner=>{
     await page.waitForSelector('#hud')
@@ -64,6 +89,17 @@ try{
   await page.waitForSelector('#flight')
   await page.keyboard.press('Enter')
   await page.waitForSelector('#storyPanel')
+  const first=novelFor(8).bouts[0].pre
+  await page.keyboard.press('Enter')
+  assert.equal(await text('storyPanel .words p'),first[0])
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('.lead[data-pose^="8-"]')
+  await click('storyLog')
+  assert.ok((await text('storyJournal')).includes(first[1][1]))
+  await page.keyboard.press('Escape')
+  assert.ok(await page.isVisible('#storyPanel'))
+  await skipToEnd(0)
+  assert.equal(await text('storyGo'),'대전 시작')
   await page.keyboard.press('Enter')
   await page.waitForSelector('.primer')
   await page.waitForTimeout(500)
@@ -75,7 +111,8 @@ try{
   assert.equal(await text('message'),'일시 정지')
   await click('back')
   await click('start')
-  await scene(0)
+  await page.waitForSelector('#storyPanel.last')
+  await page.locator('#storyPanel .words').click()
   await click('storyGo')
   for(const outcome of [1,-1]){
     await result(outcome)
@@ -84,10 +121,10 @@ try{
   }
   await result(0)
   await click('back')
-  assert.match(await text('start'),/제2장 이어하기/)
+  assert.match(await text('start'),/제1장 뒷이야기/)
   await page.reload()
   await page.waitForSelector('#picker[data-way=story]')
-  assert.match(await text('start'),/제2장 이어하기/)
+  assert.match(await text('start'),/제1장 뒷이야기/)
   await page.click('#difficulty button:first-child')
   assert.match(await text('start'),/스토리 시작/)
   await page.click('#difficulty button:nth-child(2)')
@@ -95,32 +132,46 @@ try{
   assert.match(await text('start'),/스토리 시작/)
   await page.locator('#choices button').nth(7).click()
   await click('start')
+  await after(0)
   const opponents=new Set([rival])
   for(let i=1;i<6;i++){
     await scene(i)
+    await skipToEnd(i,i===2?0:1)
     await click('storyGo')
     await result(0)
     opponents.add(await page.textContent('#fighter1 .names b'))
-    assert.equal(await text('confirm'),i===5?'엔딩 보기':'다음 도시')
+    assert.equal(await text('confirm'),'뒷이야기 보기')
     await click('confirm')
+    await after(i)
   }
   assert.equal(opponents.size,6)
   await scene(6)
-  assert.equal(await page.locator('#storyPanel .trail button').count(),6)
-  await page.locator('#storyPanel .trail button').nth(3).click()
+  assert.equal(await text('storyHeading'),ending(8,'101').title)
+  const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dmf.story.2.8.1')))
+  assert.equal((await saved()).choices,'101')
+  await click('itinerary')
+  assert.equal(await page.locator('.trail button').count(),6)
+  assert.equal(await page.locator('.trail p').count(),3)
+  await page.locator('.trail button').nth(3).click()
   await scene(3)
+  await skipToEnd(3)
   await click('storyGo')
   await result(0)
-  assert.equal(await text('confirm'),'여정 복귀')
   await click('confirm')
+  await after(3,true)
   await scene(6)
-  assert.ok(await page.isVisible('#storyPanel .trail .stamped'))
+  assert.equal((await saved()).choices,'101')
+  await click('itinerary')
+  assert.ok(await page.isVisible('.trail svg'))
   await click('storyBack')
   assert.match(await text('start'),/엔딩 다시 보기/)
   await click('start')
   await scene(6)
+  await skipToEnd(6)
   await click('storyGo')
+  await click('newStory')
   await scene(0)
+  assert.equal((await saved()).choices,undefined)
   await page.keyboard.press('Escape')
   await click('cpu')
   await click('start')
@@ -142,12 +193,15 @@ try{
   for(const [width,height] of [[320,568],[390,844],[568,320],[667,331],[780,280],[844,390]]){
     await mobile.setViewportSize({width,height})
     const fits=await mobile.evaluate(()=>{
-      const line=document.querySelector('#storyPanel .speech:last-child p').getBoundingClientRect()
+      const line=document.querySelector('#storyPanel .words p').getBoundingClientRect()
       const go=document.getElementById('storyGo').getBoundingClientRect()
       return line.bottom<=go.top&&go.bottom<=innerHeight&&go.right<=innerWidth
     })
     assert.ok(fits,'Story page at '+width+' × '+height)
   }
+  await mobile.tap('#storySkip')
+  await mobile.tap('#storyPanel .answers button:first-child')
+  await mobile.tap('#storySkip')
   await mobile.tap('#storyGo')
   await mobile.waitForSelector('.primer')
   await mobile.waitForTimeout(500)
@@ -157,6 +211,29 @@ try{
   await mobile.tap('#back')
   await mobile.waitForSelector('#picker[data-way=story]')
   await mobile.close()
+  // An existing player gets to make all three decisions in flashbacks.
+  // Neither old stamps nor the current city disappear during this upgrade.
+  const returning=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
+  returning.on('pageerror',e=>errors.push(e.message))
+  await returning.addInitScript(()=>localStorage.setItem('dmf.story.2.1.1',JSON.stringify({index:5,cleared:false,stamps:7})))
+  await returning.goto(own.url+'?story=1')
+  await returning.click('#start')
+  for(let pick=0;pick<3;pick++){
+    assert.match(await returning.textContent('.series'),/회상/)
+    await returning.click('#storySkip')
+    await returning.locator('#storyPanel .answers button').first().click()
+  }
+  await returning.waitForSelector('#storyPanel[data-index="5"]')
+  assert.equal(await returning.textContent('#storyScene'),'서울 · 한강 옥상 특설링')
+  const state=await returning.evaluate(()=>JSON.parse(localStorage.getItem('dmf.story.2.1.1')))
+  assert.equal(state.choices,'000')
+  assert.equal(state.stamps,7)
+  assert.equal(state.index,5)
+  await returning.click('#storyAuto')
+  await returning.waitForFunction(()=>document.querySelector('.counter').textContent.startsWith('02'))
+  await returning.click('#storyLog')
+  assert.equal(await returning.getAttribute('#storyAuto','aria-pressed'),'false')
+  await returning.close()
   assert.deepEqual(errors,[])
   console.log('Story: opening, controls, real CPU play, pause, loss, draw, six flights and wins, resume, ending and restart OK')
 }finally{

@@ -103,3 +103,33 @@ test('a repeat visit can earn a missing stamp without advancing or rolling back'
   assert.deepEqual(book.load(1,1),{...second,stamps:1})
   assert.equal(book.win(1,1,-1,true).stamps,1)
 })
+
+test('a scene keeps its place through a loss, win, reload and second trip',()=>{
+  const storage=store(),a=storyProgress(storage),b=storyProgress(storage)
+  a.bookmark(1,1,0,'pre',7,'1')
+  assert.deepEqual(b.load(1,1),{...first,line:7,choices:'1'})
+  a.win(1,1,0,true,'1')
+  assert.deepEqual(b.load(1,1),{...second,stamps:1,choices:'1',after:true})
+  b.bookmark(1,1,0,'post',2,'1')
+  a.bookmark(1,1,0,'pre',4,'0')
+  assert.equal(a.load(1,1).line,2)
+  b.continue(1,1,0)
+  assert.deepEqual(a.load(1,1),{...second,stamps:1,choices:'1'})
+  for(let i=1;i<6;i++){
+    a.win(1,1,i,false,'101'.slice(0,Math.ceil((i+1)/2)))
+    a.continue(1,1,i)
+  }
+  b.win(1,1,2,true,'00')
+  assert.deepEqual(a.load(1,1),{...ending,stamps:5,choices:'101'})
+  assert.deepEqual(a.restart(1,1),{index:0,stamps:5,cleared:true})
+})
+
+test('a malformed bookmark cannot skip a question or force an ending',()=>{
+  const storage=store(),a=storyProgress(storage)
+  storage.setItem('dmf.story.2.2.1',JSON.stringify({...first,after:true,line:-2,choices:'abc'}))
+  assert.deepEqual(a.load(2,1),first)
+  a.bookmark(2,1,1,'pre',5,'0')
+  assert.deepEqual(a.load(2,1),first)
+  a.bookmark(2,1,0,'pre',4,'111')
+  assert.deepEqual(a.load(2,1),first)
+})

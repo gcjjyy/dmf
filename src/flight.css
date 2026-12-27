@@ -1,46 +1,64 @@
 .reading main{position:relative}
-#flight{position:absolute;inset:0;z-index:6;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#0d1024;isolation:isolate;--trim:clamp(15px,3vw,58px);--route:#ff8358}
-#flight canvas{display:block;width:100%;height:100%;min-height:0;cursor:pointer;touch-action:manipulation}
+#flight{position:absolute;inset:0;z-index:6;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:#0d1228;isolation:isolate;--trim:clamp(15px,3vw,58px);--route:#ff7743;--sea:#85ecf8}
+#flight canvas{display:block;width:100%;height:100%;min-height:0;min-width:0;cursor:pointer;touch-action:manipulation}
 #flight .departure,#flight .arrival{display:grid;align-items:center;gap:14px;padding:0 var(--trim)}
-#flight .departure{grid-template-columns:1fr auto 1fr;min-height:clamp(72px,13dvh,120px);border-bottom:1px solid #63e8ff44;background:linear-gradient(119deg,#17223e 22%,#131d36 22%,#0d1024 70%)}
-#flight .flightTag{display:grid;gap:3px;line-height:1.16}
-#flight .flightTag strong,#flight .flightNumber{font:italic 900 clamp(18px,2.2vw,36px)/1 var(--display);letter-spacing:.02em;color:var(--route)}
-#flight .flightTag span{font-weight:650;color:#cedbef;font-size:clamp(12px,1.05vw,17px)}
-#flight .flightRoute{display:flex;align-items:center;gap:.55em;font-size:clamp(24px,3.1vw,54px);font-weight:900;line-height:1.2;letter-spacing:-.065em;white-space:nowrap}
-#flight .flightRoute em{color:var(--route);font:800 .75em/1 sans-serif}
-#flight .flightRoute b{font-weight:900}
-#flight .flightRoute span{color:#91e5f3}
-#flight .flightNumber{justify-self:end;color:#fff0c8}
-#flight .arrival{height:clamp(85px,16dvh,148px);grid-template-columns:1fr auto auto;gap:clamp(14px,4vw,80px);border-top:1px solid #324059;background:linear-gradient(120deg,#16243e,#0b1025 62%)}
+#flight .departure{grid-template-columns:1fr auto 1fr;min-height:clamp(77px,13.5dvh,136px);border-bottom:2px solid #ffc15a;background:linear-gradient(116deg,#1e2a4b 23%,#2b3756 23% 23.4%,transparent 23.4% 24%,#263352 24% 24.5%,transparent 24.5% 75%,#1c2947 75%),linear-gradient(105deg,#192644,#10142d 65%);box-shadow:0 4px 14px #06102459;z-index:1}
+#flight .flightTag,#flight .flightNumber{display:grid;justify-items:start;gap:6px;line-height:1.16}
+#flight .flightTag strong,#flight .flightNumber strong{font:italic 900 clamp(18px,2.2vw,36px)/1 var(--display);letter-spacing:.015em;white-space:nowrap}
+#flight .flightTag strong{background:var(--route);color:#131932;clip-path:polygon(.24em 0,100% 0,calc(100% - .24em) 100%,0 100%);padding:.1em .56em .14em}
+#flight .flightTag span{font-weight:650;color:#e1e6f3;font-size:clamp(12px,1.05vw,18px);padding-left:6px}
+#flight .flightRoute{display:flex;align-items:center;gap:.55em;font-size:clamp(24px,3.15vw,54px);line-height:1.2;white-space:nowrap}
+#flight .flightRoute span{display:grid;justify-items:center;gap:.13em}
+#flight .flightRoute small{font:700 clamp(12px,1.2vw,20px)/1 var(--display);color:#b1c4db;letter-spacing:.14em}
+#flight .flightRoute i{display:flex;align-items:center;gap:6px;padding-bottom:.3em;color:var(--route)}
+#flight .flightRoute i:before,#flight .flightRoute i:after{content:'';width:.72em;border-bottom:3px dotted #fc935d9c}
+#flight .flightRoute svg{width:.85em;height:.85em;transform:rotate(45deg);fill:currentColor;stroke-width:1.7px}
+#flight .flightRoute b{font-weight:920;letter-spacing:-.07em;text-shadow:0 3px #080e21}
+#flight .flightRoute span:first-child b{color:var(--sea)}
+#flight .flightRoute span:last-child small{color:#ffb068}
+#flight .flightNumber{justify-items:end;gap:.5em;color:#fff1d1}
+#flight .flightNumber div{display:flex;gap:4px;transform:skew(-18deg)}
+#flight .flightNumber i{width:clamp(10px,1.2vw,19px);height:clamp(5px,1dvh,10px);background:#425373}
+#flight .flightNumber .done{background:var(--sea)}
+#flight .flightNumber .current{background:var(--route);box-shadow:0 0 8px #ff704088}
+#flight .arrival{min-height:clamp(85px,15dvh,140px);grid-template-columns:1fr minmax(130px,23%) auto;gap:clamp(18px,4.5vw,82px);border-top:2px solid #6adacb;background:linear-gradient(116deg,#1d2745 32%,transparent 32.15%),linear-gradient(120deg,#182945,#10142c 68%);box-shadow:0 -5px 14px #06102459}
 #flight .rival{display:flex;align-items:center;gap:clamp(10px,1.45vw,26px)}
-#flight .rival img{width:clamp(54px,10dvh,106px);aspect-ratio:1;object-fit:cover;object-position:center 10%;border-radius:7px;box-shadow:0 0 0 1px #acd5ff66}
-#flight .rival b,#flight .distance b{display:block;font-weight:870;font-size:clamp(20px,2.1vw,38px);line-height:1.2;letter-spacing:-.05em}
-#flight .rival span,#flight .distance span{color:#b6cbde;font-size:clamp(12px,1.13vw,18px);font-weight:610}
-#flight .distance{text-align:right;line-height:1.6}
-#flight .distance b{font-family:var(--display);font-weight:700;letter-spacing:.02em;font-variant-numeric:tabular-nums;color:#9ff9ff}
-#land{padding:0 1.35em;height:clamp(40px,6.25dvh,66px);background:#273453;font-size:clamp(14px,1.18vw,22px);white-space:nowrap}
+#flight .rival img{width:clamp(54px,10dvh,106px);aspect-ratio:1;object-fit:cover;object-position:center 10%;border-radius:6px;box-shadow:0 0 0 2px #ffffff94,0 3px 0 2px #071125}
+#flight .rival b,#flight .distance b{display:block;font-weight:900;font-size:clamp(20px,2.12vw,38px);line-height:1.26;letter-spacing:-.05em}
+#flight .rival span,#flight .distance span{color:#cbd5ee;font-size:clamp(12px,1.15vw,18px);font-weight:640}
+#flight .rival b{margin-top:.08em}
+#flight .distance{text-align:right;line-height:1.35}
+#flight .distance b{font:700 clamp(23px,2.35vw,40px)/1 var(--display);letter-spacing:.025em;font-variant-numeric:tabular-nums;color:var(--sea);margin-top:.14em}
+#flight .runway{height:6px;background:#343f63;overflow:hidden;transform:skew(-18deg);margin-top:8px}
+#flight .track{display:block;height:100%;background:linear-gradient(90deg,#ff542f,#ffcf67);transform:scaleX(0);transform-origin:left}
+#land{padding:0 1.15em;height:clamp(40px,6.5dvh,66px);background:#2b385a;border:1px solid #63759a;font-size:clamp(14px,1.18vw,22px);font-weight:750;white-space:nowrap}
+#land svg{width:1.35em;height:1.35em;color:var(--sea)}
 #land:hover{background:#3c5076}
-#flight .track{position:absolute;bottom:0;height:5px;left:0;right:0;background:var(--one);transform:scaleX(0);transform-origin:left}
-@media(max-width:620px) and (orientation:portrait){
-  #flight .departure{grid-template-columns:1fr auto;gap:10px;padding-block:16px}
-  #flight .flightTag{display:flex;align-items:center;gap:10px}
-  #flight .flightRoute{grid-column:1/-1;grid-row:2;justify-content:center;font-size:30px}
-  #flight .flightTag span{font-size:11px}
-  #flight .arrival{grid-template-columns:1fr auto;height:auto;padding-block:15px max(18px,env(safe-area-inset-bottom));gap:14px}
-  #flight .rival img{width:48px}
-  #flight .distance span{font-size:11px}
+@media(max-width:640px) and (orientation:portrait){
+  #flight .departure{grid-template-columns:1fr auto;gap:14px;padding-block:15px;background:linear-gradient(124deg,#202c4b 24%,#243353 24% 26%,#11172c 26% 78%,#1b2843 78%)}
+  #flight .flightTag{display:flex;align-items:center;gap:7px}
+  #flight .flightTag span{font-size:11px;padding:0;line-height:1.3}
+  #flight .flightNumber{gap:4px}
+  #flight .flightNumber i{width:8px}
+  #flight .flightRoute{grid-column:1/-1;grid-row:2;justify-content:center;font-size:clamp(26px,7.7vw,36px)}
+  #flight .arrival{grid-template-columns:1fr auto;min-height:0;padding-block:15px max(18px,env(safe-area-inset-bottom));gap:14px 8px}
+  #flight .rival img{width:46px}
   #flight .rival b{font-size:17px}
-  #flight .rival span{font-size:11px}
+  #flight .rival span,#flight .distance span{font-size:11px}
+  #flight .distance b{font-size:20px}
+  #flight .runway{margin-top:4px;height:4px}
   #land{grid-column:1/-1;height:42px}
 }
-@media(max-height:460px) and (orientation:landscape){
-  #flight .departure{min-height:44px}
+@media(max-height:500px) and (orientation:landscape){
+  #flight .departure{min-height:48px}
   #flight .flightTag span{display:none}
-  #flight .flightRoute{font-size:21px}
-  #flight .arrival{height:59px;gap:16px}
+  #flight .flightRoute{font-size:20px}
+  #flight .flightRoute small{font-size:10px}
+  #flight .flightNumber{gap:4px}
+  #flight .arrival{min-height:60px;gap:16px}
   #flight .rival img{width:40px}
   #flight .rival b,#flight .distance b{font-size:16px}
   #flight .distance span,#flight .rival span{font-size:11px}
+  #flight .runway{margin-top:4px;height:4px}
   #land{height:34px;font-size:13px}
-  #flight .track{height:3px}
 }
