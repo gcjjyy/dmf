@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 import {host,patience} from './host.mjs'
 import {roster} from '../src/roster.js'
+import {tour} from '../src/world.js'
 
 const own=await host()
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--disable-webgl','--disable-gpu']})
@@ -29,12 +30,19 @@ try{
   const text=id=>page.textContent('#'+id)
   const click=id=>page.click('#'+id)
   const scene=async index=>{
+    if(index<tour.length){
+      await page.waitForSelector('#flight')
+      assert.equal(await text('destination'),tour[index].name)
+      if(index!==0)await click('land')
+    }
     await page.waitForSelector('#storyPanel')
+    assert.match(await text('storyScene'),new RegExp(tour[Math.min(index,5)].venue))
+    if(index<tour.length)assert.match(await text('storyPanel'),new RegExp(tour[index].task))
     assert.equal(await page.getAttribute('#storyPanel','data-index'),String(index))
     assert.ok(!await page.isVisible('#hud'))
     assert.ok(!await page.isVisible('#pad'))
-    assert.equal(await page.locator('#storyPanel .speech').count(),index===5?1:2)
-    assert.equal(await text('storyGo'),index===5?'처음부터 다시':'대전 시작')
+    assert.equal(await page.locator('#storyPanel .speech').count(),index===6?1:2)
+    assert.equal(await text('storyGo'),index===6?'처음부터 다시':'대전 시작')
   }
   const result=async winner=>{
     await page.waitForSelector('#hud')
@@ -52,6 +60,10 @@ try{
   assert.notEqual(rival,roster[7].name)
   await page.locator('#choices button').nth(7).press('Enter')
   await scene(0)
+  await click('flightReplay')
+  await page.waitForSelector('#flight')
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('#storyPanel')
   await page.keyboard.press('Enter')
   await page.waitForSelector('.primer')
   await page.waitForTimeout(500)
@@ -84,20 +96,29 @@ try{
   await page.locator('#choices button').nth(7).click()
   await click('start')
   const opponents=new Set([rival])
-  for(let i=1;i<5;i++){
+  for(let i=1;i<6;i++){
     await scene(i)
     await click('storyGo')
     await result(0)
     opponents.add(await page.textContent('#fighter1 .names b'))
-    assert.equal(await text('confirm'),i===4?'엔딩 보기':'다음 장')
+    assert.equal(await text('confirm'),i===5?'엔딩 보기':'다음 도시')
     await click('confirm')
   }
-  assert.equal(opponents.size,5)
-  await scene(5)
+  assert.equal(opponents.size,6)
+  await scene(6)
+  assert.equal(await page.locator('#storyPanel .trail button').count(),6)
+  await page.locator('#storyPanel .trail button').nth(3).click()
+  await scene(3)
+  await click('storyGo')
+  await result(0)
+  assert.equal(await text('confirm'),'여정 복귀')
+  await click('confirm')
+  await scene(6)
+  assert.ok(await page.isVisible('#storyPanel .trail .stamped'))
   await click('storyBack')
   assert.match(await text('start'),/엔딩 다시 보기/)
   await click('start')
-  await scene(5)
+  await scene(6)
   await click('storyGo')
   await scene(0)
   await page.keyboard.press('Escape')
@@ -114,6 +135,7 @@ try{
   await mobile.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw Error('blocked')}}))
   await mobile.goto(own.url+'?story=6')
   await mobile.tap('#start')
+  await mobile.tap('#land')
   await mobile.waitForSelector('#storyPanel')
   await mobile.evaluate(()=>document.fonts.ready)
   assert.match(await mobile.textContent('#storyPanel .save'),/저장이 차단/)
@@ -136,7 +158,7 @@ try{
   await mobile.waitForSelector('#picker[data-way=story]')
   await mobile.close()
   assert.deepEqual(errors,[])
-  console.log('Story: opening, controls, real CPU play, pause, loss, draw, five wins, resume, ending and restart OK')
+  console.log('Story: opening, controls, real CPU play, pause, loss, draw, six flights and wins, resume, ending and restart OK')
 }finally{
   await browser.close()
   await own.close()

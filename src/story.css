@@ -1,16 +1,28 @@
-/* In the story the rooftop and the text share the screen. Only the page
+/* In the story the venue and the text share the screen. Only the page
    scrolls on short devices so the controls can always be reached. */
 .reading main{grid-template-columns:minmax(0,1fr) clamp(412px,36vw,610px)}
 #storyScene{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:10px;padding:var(--g) var(--g) 12%;font-size:clamp(20px,2vw,32px);font-weight:870;letter-spacing:-.05em;text-shadow:1px 2px 6px #10101dad;background:linear-gradient(#110e26a8,transparent);pointer-events:none}
-#storyScene svg{width:1em;height:1em;color:#ffb083;stroke-width:2.4}
+#storyScene{justify-content:space-between;align-items:flex-start;line-height:1.2}
+#storyScene small{display:block;color:#ffe694;font:700 .64em var(--display);letter-spacing:.075em;margin-bottom:4px}
+#storyScene strong{display:block;font-weight:900}
+#flightReplay{pointer-events:auto;flex:none;padding:8px 12px;background:#0b1029ce;font-size:14px;border:1px solid #ffffff38;letter-spacing:-.02em}
+#flightReplay svg{width:17px;height:17px;color:#ffd37d}
+#storyPanel .folio strong{font-size:1.04em;font-weight:690;padding-inline:6px;text-align:center}
+#storyPanel .mission{display:flex;align-items:center;gap:.5em;padding:.75em .9em;background:#111225a8;border-left:3px solid #f4c163;margin-top:1.6em;font-size:.92em}
+#storyPanel .mission svg,#storyPanel .mission b{color:#ffd280;flex:none}
+#storyPanel .mission svg{width:1.2em;height:1.2em}
+#storyPanel .mission span{margin-left:auto;text-align:right}
+
 #storyPanel{--inner:clamp(22px,2.8vw,48px);display:flex;flex-direction:column;min-height:0;background:linear-gradient(143deg,#26243f 0%,#19192b 53%);border-left:1px solid var(--line);word-break:keep-all;overflow-wrap:anywhere}
 #storyPanel .page{flex:1;min-height:0;overflow:auto;touch-action:pan-y;scrollbar-width:thin;padding:var(--inner);font-size:clamp(15px,1.15vw,20px);line-height:1.65}
 #storyPanel .folio{display:flex;align-items:center;justify-content:space-between;color:#cdcde3;font-size:.88em}
 #storyPanel .folio b{font:italic 900 1.6em/1 var(--display);letter-spacing:.04em;color:#ff916d}
-#storyPanel .trail{padding:0;margin:12px 0 clamp(16px,3.5dvh,42px);list-style:none;display:flex;gap:5px}
-#storyPanel .trail li{height:5px;flex:1;background:#4a4966;transform:skew(-19deg)}
-#storyPanel .trail .won{background:var(--two)}
-#storyPanel .trail [aria-current]{background:var(--one)}
+#storyPanel .trail{padding:0;margin:12px 0 clamp(14px,2.3dvh,30px);list-style:none;display:flex;gap:5px}
+#storyPanel .trail li{flex:1;display:flex;align-items:center;justify-content:center;gap:3px;color:#bbb9cf;border-top:4px solid #4a4966;padding-top:3px;line-height:1.5;font-size:clamp(10px,.84em,14px)}
+#storyPanel .trail .won{color:var(--two);border-color:var(--two)}
+#storyPanel .trail [aria-current]{color:#fff;border-color:var(--one);font-weight:850}
+#storyPanel .trail .stamped svg{height:1em;width:1em;color:#ffcf6e;fill:currentColor}
+
 #storyHeading{font-weight:900;font-size:clamp(27px,2.35vw,42px);letter-spacing:-.065em;line-height:1.24;outline:none}
 #storyPanel .narration{margin-top:.8em;color:#d0cfe2}
 #storyPanel .lines{margin-top:clamp(18px,3.6dvh,40px);display:grid;gap:clamp(13px,2.6dvh,26px)}
@@ -19,7 +31,7 @@
 #storyPanel .speech b{display:block;font-size:.9em;font-weight:800;color:var(--two);margin-bottom:3px}
 #storyPanel .hero b{color:#ff916d}
 #storyPanel .speech p{font-weight:630;line-height:1.55}
-#storyPanel .save{margin-top:2em;color:var(--muted);font-size:.84em;display:flex;align-items:center;gap:5px}
+#storyPanel .save{margin-top:.65em;color:var(--muted);font-size:.84em;display:flex;align-items:center;gap:5px}
 #storyPanel .save svg{color:var(--two)}
 #storyPanel .actions{display:flex;gap:10px;padding:0 var(--inner) max(var(--inner),env(safe-area-inset-bottom))}
 #storyPanel button{height:clamp(44px,6.5dvh,62px);font-weight:800;font-size:clamp(15px,1.16vw,20px)}
@@ -43,7 +55,8 @@
   #storyPanel .speech{gap:11px}
   #storyPanel .speech b{margin-bottom:2px}
   #storyPanel .lines{margin-top:15px;gap:12px}
-  #storyPanel .save{margin-top:12px}
+  #storyPanel .save{margin-top:6px}
+  #storyPanel .mission{margin-top:12px}
   #storyPanel .trail{margin:8px 0 13px}
   #storyHeading{font-size:23px}
   #storyPanel .narration{margin-top:7px}
@@ -73,7 +86,9 @@
   #storyHeading{grid-area:1/1;font-size:18px}
   #storyPanel .page>:is(.trail,.narration,.lines,.save){grid-column:1/-1}
   #storyPanel .trail{margin:7px 0 0}
-  #storyPanel .trail li{height:3px}
+  #storyPanel .trail li{border-top-width:3px;font-size:10px;line-height:1.12}
+  #storyPanel .folio strong{display:none}
+  #storyPanel .page>.mission{grid-column:1/-1;padding:5px 8px;margin-top:8px}
   #storyPanel .lines{gap:8px;margin-top:10px}
   #storyPanel .speech{gap:8px}
   #storyPanel .speech img{width:38px}
@@ -89,4 +104,26 @@
   #storyPanel .actions{padding-top:3px}
   #storyPanel .page{padding-bottom:3px}
   #storyPanel .save{margin-top:3px}
+}
+
+@media(max-width:600px),(max-height:480px){
+  #storyScene{font-size:clamp(13px,3.9vw,18px);padding:9px 10px 26px}
+  #storyScene small{font-size:11px}
+  #flightReplay{font-size:12px;padding:7px 8px;gap:4px}
+  #flightReplay svg{width:14px;height:14px}
+  #storyPanel .trail{gap:3px}
+}
+@media(max-height:345px) and (orientation:landscape){
+  #storyScene{padding:7px;letter-spacing:-.04em;font-size:13px;gap:4px}
+  #flightReplay{font-size:0;gap:0}
+  #storyPanel .trail li{font-size:0;border-width:4px;padding:0}
+}
+#storyPanel .trail :is(button,span){
+  font:inherit;display:flex;align-items:center;justify-content:center;gap:2px;width:100%;height:22px;
+}
+#storyPanel .trail button{background:#48dfff12;border-radius:3px}
+#storyPanel .trail button:hover{background:#48dfff33}
+@media(max-height:345px) and (orientation:landscape){
+  #storyPanel .trail li{font-size:10px}
+  #storyPanel .trail :is(button,span){height:16px}
 }

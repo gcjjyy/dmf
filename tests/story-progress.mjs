@@ -8,14 +8,14 @@ function store(){
 }
 const first={index:0,cleared:false}
 const second={index:1,cleared:false}
-const ending={index:5,cleared:true}
+const ending={index:6,cleared:true}
 
 test('each hero and difficulty has a separate save across visits',()=>{
   const storage=store(),page=storyProgress(storage)
   assert.equal(page.persistent,true)
   assert.deepEqual(page.load(12,2),first)
   assert.deepEqual(page.win(12,2,0),second)
-  assert.deepEqual(JSON.parse(storage.getItem('dmf.story.1.12.2')),second)
+  assert.deepEqual(JSON.parse(storage.getItem('dmf.story.2.12.2')),second)
   const back=storyProgress(storage)
   assert.deepEqual(back.load(12,2),second)
   assert.deepEqual(back.load(12,0),first)
@@ -28,7 +28,7 @@ test('only the current chapter advances, and clearing survives a restart',()=>{
   assert.deepEqual(a.win(1,0,2),first)
   assert.deepEqual(a.win(1,0,0),second)
   assert.deepEqual(b.win(1,0,0),second)
-  for(let i=1;i<5;i++)assert.deepEqual(a.win(1,0,i),{index:i+1,cleared:i===4})
+  for(let i=1;i<6;i++)assert.deepEqual(a.win(1,0,i),{index:i+1,cleared:i===5})
   assert.deepEqual(b.win(1,0,4),ending)
   assert.deepEqual(b.win(1,0,5),ending)
   assert.deepEqual(b.restart(1,0),{index:0,cleared:true})
@@ -40,8 +40,8 @@ test('only the current chapter advances, and clearing survives a restart',()=>{
 test('a malformed save is ignored without disabling storage',()=>{
   const storage=store(),page=storyProgress(storage)
   for(const text of ['{','null','[]','{}','{"index":-1,"cleared":true}','{"index":1.5,"cleared":false}',
-    '{"index":6,"cleared":true}','{"index":5,"cleared":false}','{"index":2,"cleared":1}']){
-    storage.setItem('dmf.story.1.4.1',text)
+    '{"index":7,"cleared":true}','{"index":6,"cleared":false}','{"index":2,"cleared":1}']){
+    storage.setItem('dmf.story.2.4.1',text)
     assert.deepEqual(page.load(4,1),first)
   }
   assert.deepEqual(page.win(4,1,0),second)
@@ -73,10 +73,33 @@ test('denied access to localStorage still allows a complete run in memory',t=>{
   Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw new Error('blocked')}})
   const page=storyProgress()
   assert.equal(page.persistent,false)
-  for(let i=0;i<5;i++)page.win(7,1,i)
+  for(let i=0;i<6;i++)page.win(7,1,i)
   const copy=page.load(7,1)
   copy.index=0
   assert.deepEqual(page.load(7,1),ending)
   assert.deepEqual(page.load(7,2),first)
   assert.deepEqual(page.restart(7,1),{index:0,cleared:true})
+})
+
+test('city stamps are optional, survive replays and never touch the first campaign',()=>{
+  const storage=store(),book=storyProgress(storage)
+  const original='{"index":5,"cleared":true}'
+  storage.setItem('dmf.story.1.1.2',original)
+  assert.deepEqual(book.load(1,2),first)
+  assert.equal(book.win(1,2,0,true).stamps,1)
+  assert.equal(book.win(1,2,1,false).stamps,1)
+  assert.equal(book.win(1,2,2,true).stamps,5)
+  assert.equal(book.restart(1,2).stamps,5)
+  assert.equal(storyProgress(storage).load(1,2).stamps,5)
+  assert.deepEqual(book.load(1,1),first)
+  assert.equal(storage.getItem('dmf.story.1.1.2'),original)
+})
+
+test('a repeat visit can earn a missing stamp without advancing or rolling back',()=>{
+  const book=storyProgress(store())
+  book.win(1,1,0)
+  assert.equal(book.win(1,1,4,true).stamps,undefined)
+  assert.deepEqual(book.win(1,1,0,true),{...second,stamps:1})
+  assert.deepEqual(book.load(1,1),{...second,stamps:1})
+  assert.equal(book.win(1,1,-1,true).stamps,1)
 })

@@ -22,6 +22,7 @@ import {cue,demonstrate,listen,music,ring,soundOn,soundPanel} from './impact.js'
 import {createLobby} from './lobby.js'
 import {createGuidePanel} from './guide-panel.js'
 import {createTrainingPanel} from './training-panel.js'
+import {track,challenge} from './world.js'
 import {storyBook} from './story-panel.js'
 
 const $=id=>document.getElementById(id)
@@ -50,7 +51,7 @@ const touch=matchMedia('(pointer:coarse)')
 // Only online matches need an account.
 const ways=['online','cpu','training','story']
 let way=storyLink?'story':'online',picker=0,mode='lobby',seat=0
-const book=storyBook({portrait,back:lobby,go:playChapter})
+const book=storyBook({portrait,back:lobby,go:playChapter,cue,visit:openChapter})
 let chapter=null
 const localFight=mode=>mode==='cpu'||mode==='story'||mode==='training'
 let difficulty=[0,1,2].includes(saved.difficulty)?saved.difficulty:1
@@ -108,9 +109,9 @@ function updatePicker(){
   $('difficulty').hidden=way!=='cpu'&&!story
   people.show(online)
   updateStart()
-  card(0,'1P',name(picks[0]),roster[picks[0]-1].style)
+  card(0,'1P',name(picks[0]),story?chapter.script.story:roster[picks[0]-1].style)
   if(online)card(1,'ONLINE',people.state==='waiting'?'상대 찾는 중':'도전자','온라인 상대')
-  else if(story)card(1,chapter.label,name(chapter.rival),chapter.script.title)
+  else if(story)card(1,chapter.label,name(chapter.rival),chapter.place.name+' · '+chapter.script.title)
   else card(1,rival,name(picks[1]),roster[picks[1]-1].style)
   selectors.forEach((button,i)=>{
     const me=picks[0]===i+1,them=!online&&!story&&picks[1]===i+1
@@ -214,7 +215,7 @@ function setMode(next){
 function linkState(text=''){
   if(mode!=='online'&&people.state==='waiting'&&!(mode==='lobby'&&way==='online'))
     text='상대 찾는 중 '+clock(people.waited)
-  else if(mode==='story')text='제'+(chapter.index+1)+'장 / '+chapter.count
+  else if(mode==='story')text=chapter.place.name+' · '+(chapter.index+1)+'/'+chapter.count
   $('linkState').textContent=text
   $('linkState').hidden=!text
 }
@@ -233,16 +234,22 @@ function beginLocal(){
   setMode('cpu')
   letters()
 }
-function openChapter(){
-  chapter=book.read(picks[0],difficulty)
+function openChapter(revisit){
+  chapter=book.read(picks[0],difficulty,revisit)
   seat=0
   match=createMatch(chapter.hero,chapter.rival)
   match.phase='select'
   match.hour=chapter.hour
+  match.city=chapter.place.id
+  if(chapter.done){
+    match.fighters[0].move='win'
+    chapter.wonAt=performance.now()
+  }
   setMode('chapter')
   book.show(chapter)
 }
 function playChapter(){
+  if(book.flying)return book.land()
   if(chapter.done){
     book.restart(chapter)
     return openChapter()
@@ -252,6 +259,7 @@ function playChapter(){
 function beginStoryFight(){
   match=createMatch(chapter.hero,chapter.rival)
   match.hour=chapter.hour
+  match.city=chapter.place.id
   setMode('story')
   letters()
 }
@@ -305,12 +313,14 @@ function finish(s,result){
     const won=s.winner===seat
     let action='다시 도전'
     if(won){
-      const next=book.won(chapter)
-      action=next.index===chapter.count?'엔딩 보기':'다음 장'
+      const earned=challenge(chapter.index,s)
+      const next=book.won(chapter,earned)
+      action=chapter.index<chapter.checkpoint?'여정 복귀':next.index===chapter.count?'엔딩 보기':'다음 도시'
       lines.push(chapter.script.after)
+      if(earned)lines.push('★ '+chapter.place.name+' 도장 획득')
       if(!book.persistent)lines.push('이 페이지를 닫으면 진행 상황이 사라집니다.')
-    }else lines.push('제'+(chapter.index+1)+'장 · '+chapter.script.title)
-    return dialog(chapter.label,even?'무승부':won?'승리':'패배',lines.join('\n\n'),
+    }else lines.push(even?'두 선수 모두 물러서지 않았다.':name(opponent.id)+'  “'+chapter.script.loss+'”')
+    return dialog(chapter.place.name+'  /  '+chapter.label,even?'무승부':won?'승리':'패배',lines.join('\n\n'),
       action,won?openChapter:beginStoryFight)
   }
   if(mine.best>1)lines.push('최다 콤보 '+mine.best+'타 · 최대 피해 '+mine.peak)
@@ -482,6 +492,14 @@ document.addEventListener('keydown',e=>{
     else return
     e.preventDefault()
   }else if(mode==='chapter'&&!at.closest('header,#invite')){
+    if(book.flying){
+      if(e.key==='Enter'||e.code==='Space'){
+        e.preventDefault()
+        if(!e.repeat)book.land()
+      }
+      return
+    }
+    if(at.closest('#flightReplay,.trail button')&&(e.key==='Enter'||e.code==='Space'))return
     if(arrow)$('story'+(arrow[0]+arrow[1]>0?'Go':'Back')).focus({focusVisible:true})
     else if(e.key==='Enter'||e.code==='Space'){
       if(!e.repeat)$(at===$('storyBack')?'storyBack':'storyGo').click()
@@ -532,10 +550,14 @@ function animate(now){
     match.tick=Math.floor(now*.06)
     // While the search runs, everyone who might turn up walks past.
     const parade=mode==='lobby'&&way==='online'&&people.state==='waiting'
+    if(mode==='lobby'){
+      match.city=way==='story'?chapter.place.id:undefined
+      match.hour=way==='story'?chapter.hour:undefined
+    }
     for(const [i,f] of match.fighters.entries()){
       f.id=players?players[i].fighter:parade&&i===1?1+Math.floor(now/700)%roster.length:
         way==='story'&&i===1?chapter.rival:picks[i]
-      f.frame=1+match.tick%192
+      f.frame=f.move==='win'?Math.min(90,1+Math.floor(Math.max(0,now-chapter.wonAt)*.06)):1+match.tick%192
     }
     stage.show(match,dt)
     listen(match)
@@ -546,7 +568,10 @@ function animate(now){
       before=keep(match)
       const mine=pad.take(n)
       if(mode==='training')match=room.step(mine)
-      else stepMatch(match,[mine,cpuInput(match,difficulty)])
+      else{
+        stepMatch(match,[mine,cpuInput(match,difficulty)])
+        if(mode==='story')track(match)
+      }
     }
     // Also while nothing moves: a canvas that changes its size comes back empty.
     stage.show(tween(before,match,pace.share),paused?0:dt)

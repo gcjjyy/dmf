@@ -13,7 +13,10 @@ import { createGameServer } from '../src/game-server.js'
 const source=readFileSync(new URL('../src/session.js',import.meta.url),'utf8').replace(/^export /gm,'')
 // Time that passes for the server and for a sleeping page, but not for the test.
 let skipped=0
-const game=createGameServer({database:':memory:',cost:{N:1024,r:8,p:1},clock:()=>performance.now()+skipped})
+// The WS and polling clients test seat ownership concurrently. Keep them
+// queued even if a slow runner gives the matchmaker time to pair them.
+const game=createGameServer({database:':memory:',timing:{gather:Infinity},
+  cost:{N:1024,r:8,p:1},clock:()=>performance.now()+skipped})
 const server=createServer((req,res)=>game.handle(req,res)||res.writeHead(404).end())
 game.attach(server)
 server.listen(0,'127.0.0.1')

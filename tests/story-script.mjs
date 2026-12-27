@@ -4,8 +4,8 @@ import {roster} from '../src/roster.js'
 import {chapters,ending,storyTitle} from '../src/story-script.js'
 
 const ids=roster.map(f=>f.id)
-const chapterLimits={title:12,scene:68,foe:42,hero:42,after:58}
-const endingLimits={title:16,scene:90,hero:50}
+const chapterLimits={title:16,scene:90,foe:50,hero:50,after:78,loss:44}
+const endingLimits={title:16,scene:120,hero:50}
 function checkText(page,limits,where){
   for(const [key,max] of Object.entries(limits)){
     const line=page[key],label=where+' '+key
@@ -17,17 +17,19 @@ function checkText(page,limits,where){
   }
 }
 
-test('every fighter has five distinct opponents and a personal ending',()=>{
-  assert.equal(storyTitle,'마지막 디스켓')
+test('every fighter has six distinct opponents and a personal ending',()=>{
+  assert.equal(storyTitle,'월드 서킷')
   assert.equal(ids.length,12)
-  const byStage=Array.from({length:5},()=>new Set())
-  const lines=new Set(),endings=new Set()
+  const byStage=Array.from({length:6},()=>new Set())
+  const lines=new Set(),endings=new Set(),stories=new Set(),scenes=new Set()
   for(const {id,name} of roster){
     const route=chapters(id)
-    assert.equal(route.length,5,name)
-    assert.equal(new Set(route.map(c=>c.rival)).size,5,name)
-    assert.equal(new Set(route.map(c=>c.title)).size,5,name)
+    stories.add(route[0].story)
+    assert.equal(route.length,6,name)
+    assert.equal(new Set(route.map(c=>c.rival)).size,6,name)
+    assert.equal(new Set(route.map(c=>c.title)).size,6,name)
     for(const [i,page] of route.entries()){
+      scenes.add(page.scene)
       assert.ok(ids.includes(page.rival)&&page.rival!==id,name)
       byStage[i].add(page.rival)
       checkText(page,chapterLimits,name+' '+(i+1))
@@ -41,8 +43,10 @@ test('every fighter has five distinct opponents and a personal ending',()=>{
   }
   // Each fighter also gets a turn as the last opponent and in every earlier role.
   for(const rivals of byStage)assert.equal(rivals.size,ids.length)
+  assert.equal(stories.size,12)
+  assert.equal(scenes.size,72)
   assert.equal(endings.size,ids.length)
-  assert.equal(lines.size,ids.length*11)
+  assert.equal(lines.size,ids.length*13)
 })
 
 test('reading a route again starts with the original script',()=>{

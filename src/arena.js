@@ -7,6 +7,7 @@ import { hidden } from './contact.js'
 import { roster } from './roster.js'
 import { physique } from './physique.js'
 import { breadth, horizon } from './arena-sky.js'
+import {cityHorizon} from './story-stages.js'
 import { brink, groundY, rooftop } from './arena-roof.js'
 import { center, framing, lookUp, pushIn, shake } from './arena-camera.js'
 import { ground, shadow } from './arena-ground.js'
@@ -117,7 +118,7 @@ export function arena(canvas){
   const actors=[actor(scene,false),actor(scene,true)],lens=new T.PerspectiveCamera(20,1,.02,60),stagecraft=theatre()
   const dust=ground(), changed=watcher(), quality=governor()
   const calm=window.matchMedia?.('(prefers-reduced-motion: reduce)')
-  let w,h,ratio,density,size,sky,roof,theme,shape,fine,framed,track=0,height=3.5,pan=0
+  let w,h,ratio,density,size,sky,roof,theme,city,shape,fine,framed,track=0,height=3.5,pan=0
   let current,last,waited=0,dirty=true,drew=false,cover=[0,0],jumpers=[]
 
   // Two ways to draw the fighters. The software one stands in while a graphics
@@ -182,7 +183,10 @@ export function arena(canvas){
   // The backdrop is painted once for a time of the day and a resolution. While
   // fighters are being chosen the hour stays.
   const sketches=[easel(),easel()]
-  const backdrop=hour=>[[[hour,shape].join(),()=>horizon(shape,themes[hour])],[[hour,fine].join(),()=>rooftop(themes[hour],fine)]]
+  const backdrop=(hour,place)=>[
+    [[hour,shape,place].join(),()=>place?cityHorizon(shape,themes[hour],place):horizon(shape,themes[hour])],
+    [[hour,fine,place].join(),()=>rooftop(themes[hour],fine,place)]
+  ]
   // Story chapters move from sunset to night and finally to dawn.
   const hourOf=({fighters:[a,b],hour})=>hour??themeOf(a.id,b.id)
   function decorate(state,patient=false){
@@ -190,10 +194,10 @@ export function arena(canvas){
     // A fight gets nearly the whole window. The roof is painted for that at once,
     // or the first round would have to wait for a finer one.
     const wide=breadth(w/h),sharp=clamp(Math.ceil(Math.max(h,window.innerHeight)*density/270)/2,1,2.5)
-    if(sky&&hour===theme&&wide===shape&&sharp===fine)return true
+    if(sky&&city===state.city&&hour===theme&&wide===shape&&sharp===fine)return true
     if(hour!==theme)light(themes[hour])
-    theme=hour;shape=wide;fine=sharp
-    const panes=backdrop(hour)
+    theme=hour;city=state.city;shape=wide;fine=sharp
+    const panes=backdrop(hour,city)
     if(patient&&panes.some(([key,start],i)=>sketches[i].step(key,start)))return false
     ;[sky,roof]=panes.map(([key,start],i)=>sketches[i].take(key,start))
     return true
@@ -247,7 +251,7 @@ export function arena(canvas){
       rest=600
       if(pair!==awaited){awaited=pair;return}
       rest=90
-      if(backdrop(hourOf(current)).some(([key,start],i)=>sketches[i].step(key,start)))return
+      if(backdrop(hourOf(current),current.city).some(([key,start],i)=>sketches[i].step(key,start)))return
       rest=250
       if(practised===pair||absent.some(id=>chosen.includes(id)))return build(chosen)
     }else if(phase!=='intro'&&!(deadline?.timeRemaining?.()>8))return

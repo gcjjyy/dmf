@@ -5,6 +5,7 @@
 // Lines across the floor keep their height on the screen whatever the camera
 // does. Moving and zooming only shears and stretches the picture sideways, so
 // it is painted once and drawn as a whole.
+import {floor,fence} from './story-floor.js'
 import { stage } from './arsenal.js'
 import { glow, picture } from './arena-paint.js'
 import { gradient, line, rect } from './arena-sky.js'
@@ -19,13 +20,14 @@ const thick=.17, base=167, far=(back-horizonY)/drop, near=(front-horizonY)/drop
 // city ends at `back`, further out it goes on below.
 export const brink=(mid,unit)=>[-1,1].map(side=>(side*limit-mid)*unit*far)
 
-function paintDeck(c,p){
+function paintDeck(c,p,city){
   const X=(x,y)=>x*base*(y-horizonY)/drop
   const w=X(limit+thick,front)
   c.beginPath()
   c.moveTo(X(-limit-thick,back),back);c.lineTo(X(limit+thick,back),back)
   c.lineTo(w,front);c.lineTo(-w,front);c.closePath()
   c.save();c.clip()
+  if(city){floor(c,city,w,X);c.restore();return}
   rect(c,gradient(c,back,165,p.deck),-w,back,w*2,front-back)
   const light=c.createLinearGradient(-X(limit,groundY),0,X(limit,groundY),0)
   for(const [t,s] of p.sheen)light.addColorStop(t,s)
@@ -117,17 +119,18 @@ const lampX=32, lampY=32, postage=(1.12-.40)*base
 const stripes=Array.from({length:26},(_,i)=>[i,i+.5,i+.85,i+.35].map(z=>depth(z/26)))
 
 // `fine` is the resolution of the pictures, 1 for a view 540 pixels high.
-export function* rooftop(p,fine){
+export function* rooftop(p,fine,city){
   const half=(limit+thick)*base*near
   const deck=picture(half*2*fine,(front-back)*fine,c=>{
     c.scale(fine,fine);c.translate(half,-back)
-    paintDeck(c,p)
+    paintDeck(c,p,city)
   })
   yield
   const span=limit*base*far+20
   const rail=picture(span*2*fine,(railTop+30+18)*fine,c=>{
     c.scale(fine,fine);c.translate(span,railTop+30)
-    paintRail(c,p)
+    if(city)fence(c,city,limit*base*far)
+    else paintRail(c,p)
   })
   const [inner,high,top,warm]=p.wall
   yield
