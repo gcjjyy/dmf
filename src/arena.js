@@ -183,9 +183,10 @@ export function arena(canvas){
   // fighters are being chosen the hour stays.
   const sketches=[easel(),easel()]
   const backdrop=hour=>[[[hour,shape].join(),()=>horizon(shape,themes[hour])],[[hour,fine].join(),()=>rooftop(themes[hour],fine)]]
-  const hourOf=({fighters:[a,b]})=>themeOf(a.id,b.id)
+  // Story chapters move from sunset to night and finally to dawn.
+  const hourOf=({fighters:[a,b],hour})=>hour??themeOf(a.id,b.id)
   function decorate(state,patient=false){
-    const hour=state.phase==='select'&&theme!==undefined?theme:hourOf(state)
+    const hour=state.phase==='select'&&theme!==undefined&&state.hour===undefined?theme:hourOf(state)
     // A fight gets nearly the whole window. The roof is painted for that at once,
     // or the first round would have to wait for a finer one.
     const wide=breadth(w/h),sharp=clamp(Math.ceil(Math.max(h,window.innerHeight)*density/270)/2,1,2.5)

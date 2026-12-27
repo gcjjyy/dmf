@@ -15,13 +15,21 @@
 
 /* Online is the main way to play, so its tab is wider and keeps its own colour
    while another one is open. */
-.modes button{font-size:13px;gap:6px}
-.modes #online{flex:1.8;font-size:15px;font-weight:800;color:var(--light);background:var(--rise)}
+.modes{container-type:inline-size}
+.modes button{flex:1 1 auto;font-size:13px;gap:5px}
+.modes #online{font-size:15px;font-weight:800;color:var(--light);background:var(--rise)}
 .modes #online svg{color:var(--one)}
 .modes #online[aria-pressed=true]{background:var(--one);color:var(--ink)}
 .modes #online[aria-pressed=true] svg{color:inherit}
-.modes #cpu{flex:1.15}
-.modes #training svg,.modes #cpu svg{width:16px;height:16px}
+.modes button:not(#online) svg{width:16px;height:16px}
+/* The tabs share a pane with the login form on landscape phones. Keep the
+   four names on one row, even in the narrower of the two panes. */
+@container(max-width:300px){
+  .modes svg{display:none}
+}
+@container(max-width:208px){
+  .modes span span{display:none}
+}
 
 /* The grid steps back for the people. Signed in the list takes what is left,
    signed out the form has a fixed height and the grid takes the rest. */
@@ -205,7 +213,7 @@ body:has(#profile[open]) #mixer{display:none}
   .playing #invite .challenge{grid-template-columns:minmax(0,1fr) auto}
 }
 
-/* Fingers need room, also on the other two tabs. */
+/* Fingers need room on each tab. */
 @media(pointer:coarse){
   #sides button,#difficulty button{min-width:44px;min-height:34px}
   /* The faces give way first. A row that is squeezed lies on its neighbours. */
@@ -225,10 +233,13 @@ body:has(#profile[open]) #mixer{display:none}
   #entry form>input{margin-bottom:8px}
   #entry .below{margin:6px 0 9px}
 }
-@media(min-height:541px) and (max-height:660px) and (min-width:821px){
+@media(min-height:541px) and (max-height:660px) and (orientation:landscape){
+  #picker{gap:7px;padding-block:8px}
+  #choices{min-height:240px}
   [data-way=online] #choices{--tile:50px;--bar:19px}
   [data-way=online]:has(#entry:not([hidden])) #choices{min-height:96px}
   [data-way=online]:has(#entry:not([hidden])) .picker-title{display:none}
+  #people{min-height:140px}
   #people h2{margin-bottom:5px}
 }
 @media(max-width:1010px){
@@ -251,7 +262,7 @@ body:has(#profile[open]) #mixer{display:none}
   #linkState:not([hidden])~nav b{display:none}
   .modes button{height:34px}
   .modes #online{font-size:14px}
-  .lobby main:has(#picker[data-way=online]){grid-template-rows:minmax(0,1fr) clamp(446px,66%,640px)}
+  .lobby main:has(#picker[data-way=online]){grid-template-rows:minmax(0,1fr) clamp(500px,66%,640px)}
   /* On a tablet there is enough height to see whole faces above the form. */
   .lobby main:has(#entry:not([hidden])){grid-template-rows:minmax(0,1fr) clamp(620px,72%,740px)}
   .lobby main:has(#entry:not([hidden])) #movesInfo{display:none}
@@ -285,10 +296,12 @@ body:has(#profile[open]) #mixer{display:none}
   #profile .act .accent{height:46px}
 }
 @media(max-height:799px) and (max-width:820px) and (orientation:portrait){
-  .lobby main:has(#entry:not([hidden])){grid-template-rows:minmax(0,1fr) 392px}
+  .lobby main:has(#entry:not([hidden])){grid-template-rows:minmax(0,1fr) 430px}
   [data-way=online]:has(#entry:not([hidden])) :is(.picker-title,#choices){display:none}
 }
 @media(max-height:740px) and (max-width:820px) and (orientation:portrait){
+  .lobby main:has(#picker[data-way=online]){grid-template-rows:minmax(0,1fr) clamp(446px,66%,640px)}
+  .lobby main:has(#entry:not([hidden])){grid-template-rows:minmax(0,1fr) 392px}
   [data-way=online] #choices{--tile:46px;--bar:17px;gap:5px}
   [data-way=online] #choices span{font-size:11px}
   #people{min-height:140px}
@@ -323,14 +336,12 @@ body:has(#profile[open]) #mixer{display:none}
   #entry .why{font-size:13px}
 }
 
-/* Phones on their side: the fighters move next to the list. The tabs and the
-   start button stay where they are on the other two tabs. */
+/* Phones on their side: the fighters move next to the list. */
 @media(max-height:540px) and (orientation:landscape){
   :root{--aside:min(38vw,325px)}
   nav button,nav a{height:34px}
   .modes button{height:34px;font-size:12px}
   .modes #online{font-size:13px}
-  .modes svg{display:none}
   #start{height:36px}
   .lobby main:has(#picker[data-way=online]){--aside:min(66vw,580px);grid-template-columns:minmax(0,1fr) var(--aside)}
   .lobby main:has(#picker[data-way=online]) #studyMore{display:none}
@@ -403,7 +414,7 @@ body:has(#profile[open]) #mixer{display:none}
   main:has(#people:not([hidden])) #versus{visibility:hidden}
 }
 /* Below the bars of a browser there are some 300 pixels left. One column would push the
-   start button off the screen, so the other two tabs take the two of the online tab. */
+   start button off the screen, so all modes use the two columns of the online tab. */
 @media(max-height:345px) and (orientation:landscape){
   .lobby main{--aside:min(66vw,580px);grid-template-columns:minmax(0,1fr) var(--aside)}
   .lobby main #studyMore{display:none}
@@ -414,4 +425,18 @@ body:has(#profile[open]) #mixer{display:none}
   #choices span{font-size:11px}
   #difficulty{grid-area:2/2}
   #start{grid-area:4/2}
+}
+/* In the smallest four-column grid the long Latin names need the condensed
+   face already used by the player badges. Korean still uses Noto Sans KR. */
+@media(max-height:540px) and (max-width:710px) and (orientation:landscape){
+  #picker #choices{column-gap:3px}
+  #picker #choices span{font:700 10px/1 var(--display);letter-spacing:-.08em;white-space:nowrap}
+  #picker[data-way=story] #choices .clear:before{width:15px;height:15px;top:2px;right:2px;font-size:11px}
+}
+/* When the picker takes two thirds of the width even a chapter number has
+   to fit between the VS and the edge of the roof. */
+@media(max-height:345px) and (max-width:780px) and (orientation:landscape){
+  .lobby #versus strong{top:8px;font-size:27px}
+  .lobby .matchcard em{min-width:42px;font-size:13px;padding:3px 7px;white-space:nowrap}
+  .lobby .matchcard h2{font-size:14px}
 }

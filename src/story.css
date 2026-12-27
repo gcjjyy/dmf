@@ -1,0 +1,92 @@
+/* In the story the rooftop and the text share the screen. Only the page
+   scrolls on short devices so the controls can always be reached. */
+.reading main{grid-template-columns:minmax(0,1fr) clamp(412px,36vw,610px)}
+#storyScene{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:10px;padding:var(--g) var(--g) 12%;font-size:clamp(20px,2vw,32px);font-weight:870;letter-spacing:-.05em;text-shadow:1px 2px 6px #10101dad;background:linear-gradient(#110e26a8,transparent);pointer-events:none}
+#storyScene svg{width:1em;height:1em;color:#ffb083;stroke-width:2.4}
+#storyPanel{--inner:clamp(22px,2.8vw,48px);display:flex;flex-direction:column;min-height:0;background:linear-gradient(143deg,#26243f 0%,#19192b 53%);border-left:1px solid var(--line);word-break:keep-all;overflow-wrap:anywhere}
+#storyPanel .page{flex:1;min-height:0;overflow:auto;touch-action:pan-y;scrollbar-width:thin;padding:var(--inner);font-size:clamp(15px,1.15vw,20px);line-height:1.65}
+#storyPanel .folio{display:flex;align-items:center;justify-content:space-between;color:#cdcde3;font-size:.88em}
+#storyPanel .folio b{font:italic 900 1.6em/1 var(--display);letter-spacing:.04em;color:#ff916d}
+#storyPanel .trail{padding:0;margin:12px 0 clamp(16px,3.5dvh,42px);list-style:none;display:flex;gap:5px}
+#storyPanel .trail li{height:5px;flex:1;background:#4a4966;transform:skew(-19deg)}
+#storyPanel .trail .won{background:var(--two)}
+#storyPanel .trail [aria-current]{background:var(--one)}
+#storyHeading{font-weight:900;font-size:clamp(27px,2.35vw,42px);letter-spacing:-.065em;line-height:1.24;outline:none}
+#storyPanel .narration{margin-top:.8em;color:#d0cfe2}
+#storyPanel .lines{margin-top:clamp(18px,3.6dvh,40px);display:grid;gap:clamp(13px,2.6dvh,26px)}
+#storyPanel .speech{display:flex;gap:1em;align-items:flex-start}
+#storyPanel .speech img{background:linear-gradient(120deg,#ffffff3b,#16162744),var(--tone);border-radius:7px;width:clamp(60px,5.5vw,92px);aspect-ratio:1;object-fit:cover;object-position:center 10%;flex:none;box-shadow:inset 0 0 0 1px #fff2}
+#storyPanel .speech b{display:block;font-size:.9em;font-weight:800;color:var(--two);margin-bottom:3px}
+#storyPanel .hero b{color:#ff916d}
+#storyPanel .speech p{font-weight:630;line-height:1.55}
+#storyPanel .save{margin-top:2em;color:var(--muted);font-size:.84em;display:flex;align-items:center;gap:5px}
+#storyPanel .save svg{color:var(--two)}
+#storyPanel .actions{display:flex;gap:10px;padding:0 var(--inner) max(var(--inner),env(safe-area-inset-bottom))}
+#storyPanel button{height:clamp(44px,6.5dvh,62px);font-weight:800;font-size:clamp(15px,1.16vw,20px)}
+#storyBack{background:#34344e;flex:1}
+#storyGo{flex:1.4}
+#storyPanel button:hover{filter:brightness(1.13)}
+#storyPanel button:active{transform:translateY(1px)}
+[data-way=story] #choices .clear:before{content:'✓';inset:4px 4px auto auto;z-index:1;width:19px;height:19px;display:grid;place-items:center;background:#161429e6;border-radius:50%;color:#82f8fa;font:bold 13px/1 sans-serif}
+@media(prefers-reduced-motion:no-preference){
+  #storyPanel .lines{animation:dialogue .28s ease-out both}
+  @keyframes dialogue{from{opacity:0;transform:translateY(6px)}}
+}
+@media(orientation:portrait){
+  .reading main{grid-template-columns:100%;grid-template-rows:minmax(0,1fr) min(65%,570px)}
+  #storyPanel{--inner:clamp(14px,4vw,28px);border:0;border-top:1px solid var(--line)}
+  #storyScene{font-size:18px;gap:6px}
+}
+@media(max-width:700px),(max-height:680px){
+  #storyPanel .page{font-size:14px;line-height:1.52;padding-bottom:10px}
+  #storyPanel .speech img{width:48px}
+  #storyPanel .speech{gap:11px}
+  #storyPanel .speech b{margin-bottom:2px}
+  #storyPanel .lines{margin-top:15px;gap:12px}
+  #storyPanel .save{margin-top:12px}
+  #storyPanel .trail{margin:8px 0 13px}
+  #storyHeading{font-size:23px}
+  #storyPanel .narration{margin-top:7px}
+  #storyPanel .actions{padding-top:6px}
+}
+@media(orientation:landscape) and (max-width:950px),(orientation:landscape) and (max-height:540px){
+  .reading main{grid-template-columns:minmax(0,1fr) min(56vw,460px)}
+  #storyPanel{--inner:13px}
+  #storyPanel .page{font-size:13px}
+  #storyPanel button{height:36px;font-size:14px}
+  #storyPanel .lines{gap:9px}
+  #storyPanel .speech img{width:42px}
+  #storyPanel .trail{margin:6px 0 10px}
+  #storyPanel .actions{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+  #storyScene{font-size:16px;gap:5px}
+}
+/* Fit a full exchange above the controls even when browser bars are visible. */
+@media(orientation:portrait) and (max-height:680px){
+  .reading main{grid-template-rows:minmax(0,1fr) 70%}
+  #storyPanel{--inner:12px}
+  #storyPanel .page{font-size:13.5px}
+}
+@media(orientation:landscape) and (max-height:380px),(orientation:portrait) and (max-height:600px){
+  #storyPanel .page{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:max-content;padding-top:9px}
+  #storyPanel .folio{grid-area:1/2;gap:8px}
+  #storyPanel .folio b{font-size:16px}
+  #storyHeading{grid-area:1/1;font-size:18px}
+  #storyPanel .page>:is(.trail,.narration,.lines,.save){grid-column:1/-1}
+  #storyPanel .trail{margin:7px 0 0}
+  #storyPanel .trail li{height:3px}
+  #storyPanel .lines{gap:8px;margin-top:10px}
+  #storyPanel .speech{gap:8px}
+  #storyPanel .speech img{width:38px}
+  #storyPanel .speech p{line-height:1.45}
+  #storyPanel .save{margin-top:9px}
+}
+@media(orientation:landscape) and (max-height:330px){
+  .reading main{grid-template-columns:minmax(0,1fr) min(61vw,470px)}
+  #storyPanel{--inner:10px}
+  #storyPanel .speech b{display:inline;margin-right:6px;font-size:1em}
+  #storyPanel .speech p{display:inline}
+  #storyPanel .speech img{width:34px}
+  #storyPanel .actions{padding-top:3px}
+  #storyPanel .page{padding-bottom:3px}
+  #storyPanel .save{margin-top:3px}
+}

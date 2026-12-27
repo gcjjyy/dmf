@@ -228,7 +228,7 @@ function createEntry(root,{submit}){
   })
   form.noValidate=true
   unrepeated(form)
-  root.append(make('p','why','로그인 없이 CPU 대전과 연습을 즐겨 보세요.'),count,make('div','ops',...ops),form)
+  root.append(make('p','why','CPU 대전, 연습, 스토리는 로그인 없이 즐기세요.'),count,make('div','ops',...ops),form)
   let op,busy=false
 
   function show(plain){

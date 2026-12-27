@@ -22,6 +22,7 @@ import {cue,demonstrate,listen,music,ring,soundOn,soundPanel} from './impact.js'
 import {createLobby} from './lobby.js'
 import {createGuidePanel} from './guide-panel.js'
 import {createTrainingPanel} from './training-panel.js'
+import {storyBook} from './story-panel.js'
 
 const $=id=>document.getElementById(id)
 const icons={Users,Trophy,LogOut,Volume2,VolumeX,Pause,Maximize,Minimize,Bot,Globe,BookOpen,Target,SlidersHorizontal,X,ArrowRight,ArrowLeft,ArrowUp,ArrowDown}
@@ -38,16 +39,20 @@ function remember(change){
   Object.assign(saved,change)
   try{localStorage.setItem('dmf',JSON.stringify(saved))}catch{}
 }
-const known=id=>roster[id-1]?id:0
-const picks=[fighterId(location.href)||known(saved.fighter)||1,known(saved.rival)||2]
+const known=id=>Number.isInteger(id)&&roster[id-1]?id:0
+const storyLink=known(Number(url.searchParams.get('story')))
+const picks=[storyLink||fighterId(location.href)||known(saved.fighter)||1,known(saved.rival)||2]
 if(picks[0]===picks[1])picks[1]=picks[0]===2?11:2
 const stage=arena($('arena'))
 const name=id=>roster[id-1].name
 const record=({wins,losses})=>wins+'승 '+losses+'패'
 const touch=matchMedia('(pointer:coarse)')
-// Three ways to play. Online comes first, the other two need no account.
-const ways=['online','cpu','training']
-let way='online',picker=0,mode='lobby',seat=0
+// Only online matches need an account.
+const ways=['online','cpu','training','story']
+let way=storyLink?'story':'online',picker=0,mode='lobby',seat=0
+const book=storyBook({portrait,back:lobby,go:playChapter})
+let chapter=null
+const localFight=mode=>mode==='cpu'||mode==='story'||mode==='training'
 let difficulty=[0,1,2].includes(saved.difficulty)?saved.difficulty:1
 let match,net,paused=false,network=null,joined=false,queued=false,heard=0,silent=false,finished=false,players=null,labels=[],opened=0
 let last=0,present=null,pace=pacer(),before=null
@@ -81,27 +86,37 @@ function updateStart(){
   const busy=online&&(state==='waiting'||asking)
   $('start').hidden=online&&!user
   $('start').classList.toggle('busy',!!busy)
-  $('start').firstElementChild.textContent=way==='training'?'연습 시작':!busy?'대전 시작':
+  $('start').firstElementChild.textContent=way==='story'?chapter.action:way==='training'?'연습 시작':!busy?'대전 시작':
     asking?asking.name+'님의 응답을 기다리는 중':'상대 찾는 중 '+clock(waited)
   $('start').lastElementChild.replaceWith(icon(busy?'X':'ArrowRight'))
   $('start').setAttribute('aria-label',$('start').firstElementChild.textContent+(busy?', 누르면 취소':''))
 }
 function updatePicker(){
-  const online=way==='online',rival=way==='cpu'?'CPU':'상대'
+  const online=way==='online',story=way==='story',rival=way==='cpu'?'CPU':'상대'
+  if(story)chapter=book.read(picks[0],difficulty)
+  const address=new URL(location.href)
+  if(story)address.searchParams.set('story',picks[0])
+  else address.searchParams.delete('story')
+  if(address.href!==location.href)try{history.replaceState(history.state,'',address)}catch{}
   for(const id of ways)press($(id),id===way)
   $('picker').dataset.way=way
-  $('sides').hidden=online
+  document.querySelector('.picker-title h1').textContent=story?'주인공 선택':'캐릭터 선택'
+  $('sides').hidden=online||story
   $('p2').textContent=rival
   press($('p1'),picker===0);press($('p2'),picker===1)
   levels.forEach((button,i)=>press(button,i===difficulty))
-  $('difficulty').hidden=way!=='cpu'
+  $('difficulty').hidden=way!=='cpu'&&!story
   people.show(online)
   updateStart()
   card(0,'1P',name(picks[0]),roster[picks[0]-1].style)
   if(online)card(1,'ONLINE',people.state==='waiting'?'상대 찾는 중':'도전자','온라인 상대')
+  else if(story)card(1,chapter.label,name(chapter.rival),chapter.script.title)
   else card(1,rival,name(picks[1]),roster[picks[1]-1].style)
   selectors.forEach((button,i)=>{
-    const me=picks[0]===i+1,them=!online&&picks[1]===i+1
+    const me=picks[0]===i+1,them=!online&&!story&&picks[1]===i+1
+    const cleared=story&&book.cleared(i+1,difficulty)
+    button.classList.toggle('clear',cleared)
+    button.setAttribute('aria-label',name(i+1)+(cleared?', 스토리 완료':''))
     button.classList.toggle('p1',me)
     button.classList.toggle('p2',them)
     button.lastChild.textContent=me&&them?'VS':me?'1P':them?rival:''
@@ -116,6 +131,9 @@ function updatePicker(){
 $('p1').onclick=()=>{picker=0;updatePicker()}
 $('p2').onclick=()=>{picker=1;updatePicker()}
 for(const id of ways)$(id).onclick=()=>{way=id;picker=0;updatePicker()}
+window.addEventListener('storage',e=>{
+  if(mode==='lobby'&&way==='story'&&(!e.key||e.key.startsWith('dmf.story.')))updatePicker()
+})
 levels.forEach((b,i)=>b.onclick=()=>{difficulty=i;remember({difficulty});updatePicker()})
 
 const view=hud($('hud'))
@@ -125,7 +143,7 @@ function updateHUD(s){
   view.veil(stage.jumpers())
 }
 const pad=controls({
-  blocked:()=>mode==='lobby'||mode==='guide'||finished||paused||!$('overlay').hidden,
+  blocked:()=>mode==='lobby'||mode==='guide'||mode==='chapter'||finished||paused||!$('overlay').hidden,
   changed:mask=>{if(mode==='online'&&net)present.press(mask,net.input,performance.now())},
   pause,
   // In a menu the gamepad does what the arrow keys, Enter and Escape do.
@@ -162,13 +180,14 @@ function dialog(tag,title,desc,yes,callback,back='캐릭터 선택'){
 // The words a move throws on the stage are drawn letter by letter. Ask for their font
 // before the fight needs it.
 const letters=()=>typeset(match.fighters.flatMap(({id})=>wordsOf(id)))
-const looks={lobby:'lobby',guide:'studying',training:'playing drilling'}
+const looks={lobby:'lobby',guide:'studying',training:'playing drilling',chapter:'playing reading'}
 function close(){
   $('overlay').hidden=true
   $('pad').inert=false
 }
 function setMode(next){
-  const idle=next==='lobby',local=next==='cpu'||next==='training'
+  const idle=next==='lobby',local=localFight(next)
+  if(mode==='chapter')book.hide()
   if(mode==='guide'&&next!=='guide')guide.close()
   if(mode==='training'&&next!=='training')room.end()
   mode=next
@@ -176,17 +195,17 @@ function setMode(next){
   document.body.className=(looks[next]||'playing')+(document.body.classList.contains('immersive')?' immersive':'')
   for(const k of ['picker','gallery','ranks','study','movesInfo','versus'])$(k).hidden=!idle
   $('exit').hidden=idle
-  $('hud').hidden=$('pad').hidden=idle||next==='guide'
+  $('hud').hidden=$('pad').hidden=idle||next==='guide'||next==='chapter'
   $('guide').hidden=next!=='guide'
   $('drill').hidden=$('drillToggle').hidden=next!=='training'
   $('pause').hidden=!local
   close()
   $('callout').hidden=$('skillCue').hidden=true
   view.reset()
-  labels=next==='online'?players.map(p=>p.name):['1P',next==='cpu'?'CPU':'상대']
+  labels=next==='online'?players.map(p=>p.name):['1P',next==='cpu'||next==='story'?'CPU':'상대']
   finished=paused=false
   last=0;pace=pacer();before=null
-  people.solo(local)
+  people.solo(local||next==='chapter')
   linkState()
   release()
 }
@@ -195,6 +214,7 @@ function setMode(next){
 function linkState(text=''){
   if(mode!=='online'&&people.state==='waiting'&&!(mode==='lobby'&&way==='online'))
     text='상대 찾는 중 '+clock(people.waited)
+  else if(mode==='story')text='제'+(chapter.index+1)+'장 / '+chapter.count
   $('linkState').textContent=text
   $('linkState').hidden=!text
 }
@@ -211,6 +231,28 @@ function beginLocal(){
   seat=0
   match=createMatch(...picks)
   setMode('cpu')
+  letters()
+}
+function openChapter(){
+  chapter=book.read(picks[0],difficulty)
+  seat=0
+  match=createMatch(chapter.hero,chapter.rival)
+  match.phase='select'
+  match.hour=chapter.hour
+  setMode('chapter')
+  book.show(chapter)
+}
+function playChapter(){
+  if(chapter.done){
+    book.restart(chapter)
+    return openChapter()
+  }
+  primer(document.body,beginStoryFight,chapter.hero)
+}
+function beginStoryFight(){
+  match=createMatch(chapter.hero,chapter.rival)
+  match.hour=chapter.hour
+  setMode('story')
   letters()
 }
 function beginTraining(){
@@ -259,6 +301,18 @@ function finish(s,result){
   const online=mode==='online',mine=s.fighters[seat],opponent=s.fighters[1-seat]
   const title=i=>online?players[i].name:name(s.fighters[i].id),even=s.winner===-1
   const lines=[title(seat)+'   '+mine.wins+'  –  '+opponent.wins+'   '+title(1-seat)]
+  if(mode==='story'){
+    const won=s.winner===seat
+    let action='다시 도전'
+    if(won){
+      const next=book.won(chapter)
+      action=next.index===chapter.count?'엔딩 보기':'다음 장'
+      lines.push(chapter.script.after)
+      if(!book.persistent)lines.push('이 페이지를 닫으면 진행 상황이 사라집니다.')
+    }else lines.push('제'+(chapter.index+1)+'장 · '+chapter.script.title)
+    return dialog(chapter.label,even?'무승부':won?'승리':'패배',lines.join('\n\n'),
+      action,won?openChapter:beginStoryFight)
+  }
   if(mine.best>1)lines.push('최다 콤보 '+mine.best+'타 · 최대 피해 '+mine.peak)
   if(result)lines.push(even?'비긴 대전은 전적에 남지 않습니다.':'내 전적 '+record(result.totals[seat]))
   dialog('MATCH RESULT',even?'무승부':s.winner===seat?'승리':'패배',lines.join('\n'),online?'재대결 신청':'다시 대전',()=>{
@@ -317,6 +371,7 @@ function snapshot(packet){
   }
 }
 function start(){
+  if(way==='story')return openChapter()
   const go={cpu:beginLocal,training:beginTraining,online:()=>people.toggle()}[way]
   // Taking a search or a challenge back is no fight.
   if(way==='online'&&(people.state==='waiting'||people.asking))return go()
@@ -330,10 +385,10 @@ function resume(){
   paused=false;last=0;close()
 }
 function pause(){
-  if(mode==='guide')return lobby()
+  if(mode==='guide'||mode==='chapter')return lobby()
   if(finished)return performance.now()-opened>400&&$('back').click()
   if(mode==='online'&&network)return quit()
-  if(mode!=='cpu'&&mode!=='training')return
+  if(!localFight(mode))return
   if(paused){resume();return}
   paused=true
   dialog('PAUSE','일시 정지',touch.matches?'계속하기를 누르면 이어집니다.':'Esc나 Enter를 누르면 이어집니다.','계속하기',resume)
@@ -349,7 +404,7 @@ function quit(){
     '계속 싸우기',close,'포기하고 나가기')
 }
 $('exit').onclick=()=>{
-  if((mode==='cpu'||mode==='training')&&!finished&&!paused)pause()
+  if(localFight(mode)&&!finished&&!paused)pause()
   else if(mode==='online'&&network&&!finished){
     // A second tap on Exit must not stand in for the answer.
     if($('overlay').hidden)quit()
@@ -426,6 +481,12 @@ document.addEventListener('keydown',e=>{
     else if(at===document.body&&e.key==='Enter')answers[chosen]?.click()
     else return
     e.preventDefault()
+  }else if(mode==='chapter'&&!at.closest('header,#invite')){
+    if(arrow)$('story'+(arrow[0]+arrow[1]>0?'Go':'Back')).focus({focusVisible:true})
+    else if(e.key==='Enter'||e.code==='Space'){
+      if(!e.repeat)$(at===$('storyBack')?'storyBack':'storyGo').click()
+    }else return
+    e.preventDefault()
   }else if(mode==='lobby'&&!$('profile').open&&!at.closest('#people,#entry,#invite')){
     if(arrow){
       e.preventDefault()
@@ -434,15 +495,15 @@ document.addEventListener('keydown',e=>{
     // Enter on any other button means that button.
     if(e.key!=='Enter'||e.repeat||at!==document.body&&at!==selectors[picks[picker]-1])return
     e.preventDefault()
-    if(way!=='online'&&picker===0){picker=1;updatePicker();selectors[picks[1]-1].focus()}
+    if(way!=='online'&&way!=='story'&&picker===0){picker=1;updatePicker();selectors[picks[1]-1].focus()}
     else if(!$('start').hidden)start()
   }
 })
 document.addEventListener('visibilitychange',()=>{
   release();last=0
-  if(document.hidden&&(mode==='cpu'||mode==='training')&&!paused&&!finished)pause()
+  if(document.hidden&&localFight(mode)&&!paused&&!finished)pause()
 })
-window.addEventListener('blur',()=>{if(mode==='cpu'&&!paused&&!finished)pause()})
+window.addEventListener('blur',()=>{if((mode==='cpu'||mode==='story')&&!paused&&!finished)pause()})
 // A page restored from the back/forward cache still owns its seat. Returning
 // to the lobby would send a leave request while the connection is resuming.
 window.addEventListener('pageshow',e=>{if(e.persisted&&mode!=='online')lobby()})
@@ -467,19 +528,20 @@ function animate(now){
   const dt=last?Math.min((now-last)/1000,.2):0
   last=now
   pad.poll()
-  if(mode==='lobby'||mode==='online'&&!network){
+  if(mode==='lobby'||mode==='chapter'||mode==='online'&&!network){
     match.tick=Math.floor(now*.06)
     // While the search runs, everyone who might turn up walks past.
     const parade=mode==='lobby'&&way==='online'&&people.state==='waiting'
     for(const [i,f] of match.fighters.entries()){
-      f.id=players?players[i].fighter:parade&&i===1?1+Math.floor(now/700)%roster.length:picks[i]
+      f.id=players?players[i].fighter:parade&&i===1?1+Math.floor(now/700)%roster.length:
+        way==='story'&&i===1?chapter.rival:picks[i]
       f.frame=1+match.tick%192
     }
     stage.show(match,dt)
     listen(match)
   }else if(mode==='guide'){
     stage.show(guide.step(dt),dt)
-  }else if(mode==='training'||mode==='cpu'){
+  }else if(localFight(mode)){
     if(!paused&&!finished)for(let n=pace.ticks(dt);n&&match.phase!=='over';n--){
       before=keep(match)
       const mine=pad.take(n)
@@ -520,6 +582,6 @@ const guide=createGuidePanel({
 const room=createTrainingPanel({root:$('drill'),log:$('inputs'),toggle:$('drillToggle')})
 showSound()
 lobby()
-const chapter=Number(url.searchParams.get('guide'))
-if(roster[chapter-1])study(chapter)
+const guideLink=Number(url.searchParams.get('guide'))
+if(roster[guideLink-1])study(guideLink)
 requestAnimationFrame(animate)

@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import {test} from 'node:test'
+import {storyProgress} from '../src/story-progress.js'
+
+function store(){
+  const items=new Map()
+  return {getItem:key=>items.get(key)??null,setItem:(key,value)=>items.set(key,value)}
+}
+const first={index:0,cleared:false}
+const second={index:1,cleared:false}
+const ending={index:5,cleared:true}
+
+test('each hero and difficulty has a separate save across visits',()=>{
+  const storage=store(),page=storyProgress(storage)
+  assert.equal(page.persistent,true)
+  assert.deepEqual(page.load(12,2),first)
+  assert.deepEqual(page.win(12,2,0),second)
+  assert.deepEqual(JSON.parse(storage.getItem('dmf.story.1.12.2')),second)
+  const back=storyProgress(storage)
+  assert.deepEqual(back.load(12,2),second)
+  assert.deepEqual(back.load(12,0),first)
+  assert.deepEqual(back.load(1,2),first)
+})
+
+test('only the current chapter advances, and clearing survives a restart',()=>{
+  const storage=store(),a=storyProgress(storage),b=storyProgress(storage)
+  assert.deepEqual(b.load(1,0),first)
+  assert.deepEqual(a.win(1,0,2),first)
+  assert.deepEqual(a.win(1,0,0),second)
+  assert.deepEqual(b.win(1,0,0),second)
+  for(let i=1;i<5;i++)assert.deepEqual(a.win(1,0,i),{index:i+1,cleared:i===4})
+  assert.deepEqual(b.win(1,0,4),ending)
+  assert.deepEqual(b.win(1,0,5),ending)
+  assert.deepEqual(b.restart(1,0),{index:0,cleared:true})
+  assert.deepEqual(a.win(1,0,4),{index:0,cleared:true})
+  assert.deepEqual(a.win(1,0,0),{index:1,cleared:true})
+  assert.deepEqual(storyProgress(storage).load(1,0),{index:1,cleared:true})
+})
+
+test('a malformed save is ignored without disabling storage',()=>{
+  const storage=store(),page=storyProgress(storage)
+  for(const text of ['{','null','[]','{}','{"index":-1,"cleared":true}','{"index":1.5,"cleared":false}',
+    '{"index":6,"cleared":true}','{"index":5,"cleared":false}','{"index":2,"cleared":1}']){
+    storage.setItem('dmf.story.1.4.1',text)
+    assert.deepEqual(page.load(4,1),first)
+  }
+  assert.deepEqual(page.win(4,1,0),second)
+  assert.equal(page.persistent,true)
+})
+
+test('storage may be full or stop being readable while playing',()=>{
+  const storage=store(),page=storyProgress(storage)
+  storyProgress(storage).win(3,2,0)
+  storage.setItem=()=>{throw new Error('full')}
+  assert.deepEqual(page.win(2,0,0),second)
+  assert.equal(page.persistent,false)
+  assert.deepEqual(page.load(2,0),second)
+  assert.deepEqual(page.load(3,2),second)
+  const next=storyProgress(storage)
+  assert.deepEqual(next.load(3,2),second)
+  storage.getItem=()=>{throw new Error('blocked')}
+  assert.deepEqual(next.win(3,2,1),{index:2,cleared:false})
+  assert.equal(next.persistent,false)
+  assert.deepEqual(next.restart(3,2),first)
+})
+
+test('denied access to localStorage still allows a complete run in memory',t=>{
+  const before=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  t.after(()=>{
+    if(before)Object.defineProperty(globalThis,'localStorage',before)
+    else delete globalThis.localStorage
+  })
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,get(){throw new Error('blocked')}})
+  const page=storyProgress()
+  assert.equal(page.persistent,false)
+  for(let i=0;i<5;i++)page.win(7,1,i)
+  const copy=page.load(7,1)
+  copy.index=0
+  assert.deepEqual(page.load(7,1),ending)
+  assert.deepEqual(page.load(7,2),first)
+  assert.deepEqual(page.restart(7,1),{index:0,cleared:true})
+})
