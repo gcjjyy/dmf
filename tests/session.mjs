@@ -32,7 +32,7 @@ async function join(){
 
 function open(cookie,{sockets=true}={}){
   const events=new EventTarget(),document={hidden:false},cleared=new Set(),wires=new Set()
-  let plugged=true,hangs=false,held=null
+  let plugged=true,hangs=false,held=null,delay=null
   // While the page sleeps nothing reaches it. All of it is there when it wakes.
   const arrive=news=>held?held.push(news):news()
   const later=start=>(work,ms,...args)=>{
@@ -41,6 +41,7 @@ function open(cookie,{sockets=true}={}){
   }
   class Socket{
     constructor(address){
+      if(sockets==='blocked')throw new Error('WebSockets blocked by browser')
       this.raw=new RawSocket(plugged&&sockets?address:'ws://127.0.0.1:1',{headers:{cookie}})
       this.raw.on('error',()=>{})
       for(const type of ['open','message','close'])
@@ -55,6 +56,7 @@ function open(cookie,{sockets=true}={}){
     get link(){return page.links.at(-1)},
     get wired(){return [...wires].some(raw=>raw.readyState===1)},
     live:()=>until(()=>page.last,'first picture'),
+    holdAnswer(){return new Promise(resolve=>{delay=resolve})},
     // Most dead lines refuse at once. Some swallow a request without a word.
     unplug(silent=false){
       plugged=false
@@ -87,6 +89,11 @@ function open(cookie,{sockets=true}={}){
     if(!plugged&&hangs)await new Promise((_,fail)=>options.signal.addEventListener('abort',fail))
     if(!plugged)throw new TypeError('no network')
     const response=await fetch(base+path,{...options,headers:{...options.headers,cookie}}),text=await response.text()
+    if(delay){
+      const pause=delay
+      delay=null
+      await new Promise(pause)
+    }
     await new Promise(arrive)
     return {json:async()=>JSON.parse(text)}
   }
@@ -216,7 +223,37 @@ async function offline(){
   page.channel.close()
 }
 
+// Some browsers throw before there is a socket to report the error.
+async function blocked(){
+  const page=open(await join(),{sockets:'blocked'})
+  await page.live()
+  assert.deepEqual([page.channel.ws,page.asked],[false,['lobby']])
+  page.channel.send('start')
+  await until(()=>page.last.state==='waiting','polling after a blocked socket')
+  page.channel.close()
+}
+
+// A delayed poll cannot cross a sign-out and a new sign-in. A command still
+// waiting behind it must not run with the new cookie either.
+async function staleAnswer(){
+  const page=open(await join(),{sockets:false})
+  await page.live()
+  const next=page.holdAnswer()
+  page.channel.send('start')
+  page.channel.send('stop')
+  const resume=await next
+  page.channel.close()
+  page.channel.open()
+  await until(()=>page.channel.live,'a new channel without the old answer',2000)
+  const count=page.shots.length
+  resume()
+  await sleep(100)
+  assert.deepEqual([page.shots.length,page.asked.includes('stop')],[count,false])
+  page.channel.close()
+}
+
 try{
+  await Promise.all([blocked(),staleAnswer()])
   await Promise.all([seat(),seat({sockets:false}),comeback(),offline()])
   // These move the clock of everybody.
   await asleep()

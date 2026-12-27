@@ -7,8 +7,13 @@ export default defineConfig({
     rollupOptions: {
       input: ['index.html', 'lab.html', 'roster.html', 'ranking.html'],
       output: {
+        onlyExplicitManualChunks: true,
         manualChunks(id) {
           if (id.includes('/node_modules/three/build/')) return 'three'
+          if (id.includes('/node_modules/lucide/')) return 'lucide'
+          // Cache the fighters' effects separately from the lobby and menus.
+          const show = /\/src\/kits\/(\d+)-[^/]+-show\.js$/.exec(id)
+          if (show) return Number(show[1]) <= 6 ? 'effects-a' : 'effects-b'
         },
       },
     },

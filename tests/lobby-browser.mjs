@@ -170,6 +170,8 @@ async function form(){
     await page.waitForFunction(()=>document.querySelector('#entryError').textContent&&!document.querySelector('#entry [aria-busy]'))
     return state()
   }
+  assert.deepEqual(await submit('폼 나','long-enough'),
+    {focus:'entryName',error:'아이디는 한글, 영문, 숫자, 밑줄(_), 붙임표(-)로 2~12자를 입력해 주세요.',wrong:['entryName']})
   assert.deepEqual(await submit('폼여덟','x'.repeat(101)),
     {focus:'entrySecret',error:'비밀번호는 100자까지 쓸 수 있습니다.',wrong:['entrySecret']})
   assert.ok(!page.net.asked.includes('join'))
@@ -212,6 +214,55 @@ async function form(){
   await reads(page,'#entryError',/^로그아웃되었습니다\. 다시 로그인해 주세요\.$/)
   await page.context().close()
   console.log('Refusals at the right field, one login for a held key, count and words after a logout OK')
+}
+
+async function entryWait(){
+  const page=await open(null,{stub:{count:{count:0}}})
+  await reads(page,'#entry .count',/없습니다/)
+  for(const [width,height] of [[568,320],[667,331],[844,390],[320,568],[390,844]]){
+    await page.setViewportSize({width,height})
+    const go=await page.locator('#entry .go').boundingBox()
+    assert.ok(go.y+go.height<=height,'The sign-up button fits '+width+'x'+height)
+  }
+  await page.fill('#entryName','대기중')
+  await page.fill('#entrySecret','long-enough')
+  let fail
+  page.net.doomed.join=new Promise(done=>{fail=done})
+  await page.press('#entrySecret','Enter')
+  await until(()=>page.net.asked.includes('join'),'a slow sign-up')
+  assert.ok(await page.isDisabled('#entry [data-op=login]'))
+  assert.ok(!await page.isEditable('#entryName'))
+  await page.click('#cpu')
+  fail()
+  await reads(page,'#entryError',/서버에 연결할 수 없습니다/)
+  assert.ok(await page.isVisible('#start'))
+  await page.click('#online')
+  assert.ok(await page.isEditable('#entryName'))
+  assert.ok(!await page.isDisabled('#entry [data-op=login]'))
+  assert.equal(await page.inputValue('#entryName'),'대기중')
+  assert.match(await text(page,'#entry .why'),/로그인 없이/)
+  await page.context().close()
+}
+
+async function guideKeys(){
+  const page=await open(null)
+  await page.click('#study')
+  await page.click('#guide .faces button:nth-child(8)')
+  const rows=page.locator('#guide .row')
+  await page.keyboard.press('ArrowDown')
+  assert.equal(await rows.nth(1).getAttribute('aria-pressed'),'true')
+  await page.keyboard.press('ArrowUp')
+  assert.equal(await rows.first().getAttribute('aria-pressed'),'true')
+  for(let i=0;i<2;i++){
+    await page.click('#guide .controls')
+    await reads(page,'.primer',/뇌운 대방전/)
+    await page.waitForTimeout(550)
+    await page.keyboard.press('Escape')
+    assert.ok(await page.isHidden('.primer'))
+    assert.ok(await page.isVisible('#guide'))
+    assert.equal(await rows.first().getAttribute('aria-pressed'),'true')
+  }
+  await page.context().close()
 }
 
 // The line is gone and the page must not pretend otherwise. What the button
@@ -545,9 +596,27 @@ async function board(){
   await reads(page,'#note',/모두 140명 가운데 32명까지/)
   assert.ok(await page.locator('#mine').isHidden())
   assert.equal(await text(page,'#board tbody tr'),'1'+longest.name+'최강맥둥이123456769%')
+  // Returning to the tab refreshes the records. A slower earlier request
+  // must not hide a later success behind an error.
+  let fail
+  page.net.doomed.ranking=new Promise(done=>{fail=done})
+  const refresh=()=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')))
+  const before=page.net.asked.length
+  await refresh()
+  await until(()=>page.net.asked.length>before,'a ranking update')
   page.net.stub.ranking={players:140,ranking,mine:ranking[1]}
-  await page.reload()
+  delete page.net.doomed.ranking
+  await refresh()
   await reads(page,'#mine',/미아 · 2위 · 3승 1패 · 승률 75%/)
+  const failed=page.waitForEvent('requestfailed')
+  fail()
+  await failed
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)))
+  assert.match(await text(page,'#note'),/모두 140명/)
+  page.net.stub.ranking.players=141
+  await page.click('#retry')
+  await reads(page,'#note',/모두 141명/)
+  page.net.stub.ranking.players=140
   assert.equal(await page.locator('#board .own').count(),1)
   for(const [width,height] of [[1280,720],[768,1024],[390,844],[320,568],[667,331]]){
     await page.setViewportSize({width,height})
@@ -573,7 +642,7 @@ async function board(){
   console.log('The ranking empty, filled, broken and in five sizes, its link in ten headers OK')
 }
 
-const flows={answers,form,outage,voice,sight,aside,nap,board}
+const flows={answers,form,outage,voice,sight,aside,nap,board,entryWait,guideKeys}
 try{
   const chosen=process.argv.slice(2),wanted=chosen.length?chosen:Object.keys(flows)
   for(const name of wanted)assert.ok(flows[name],'No such flow: '+name)

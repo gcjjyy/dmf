@@ -194,10 +194,10 @@ const known={
 function check(op,name,secret){
   if(op==='login')return !name?'아이디를 입력해 주세요.':!secret?'비밀번호를 입력해 주세요.':''
   const {length}=[...secret.normalize('NFC')]
-  if(!/^[가-힣A-Za-z0-9_-]{2,12}$/.test(name))return '아이디는 2~12자의 한글, 영문, 숫자로 정해 주세요.'
+  if(!/^[가-힣A-Za-z0-9_-]{2,12}$/.test(name))return '아이디는 한글, 영문, 숫자, 밑줄(_), 붙임표(-)로 2~12자를 입력해 주세요.'
   if(length<8)return '비밀번호는 8자 이상으로 정해 주세요.'
   if(length>100)return '비밀번호는 100자까지 쓸 수 있습니다.'
-  if(secret.toLowerCase()===name.toLowerCase())return '비밀번호를 아이디와 다르게 정해 주세요.'
+  if(secret.normalize('NFC').trim().toLowerCase()===name.toLowerCase())return '비밀번호를 아이디와 다르게 정해 주세요.'
   return ''
 }
 function createEntry(root,{submit}){
@@ -212,9 +212,9 @@ function createEntry(root,{submit}){
     tip.id=node.id+'Hint'
     return {line:make('div','line',head,tip),tip}
   }
-  const naming=label(name,'아이디','한글, 영문, 숫자 2~12자'),hiding=label(secret,'비밀번호','8자 이상')
+  const naming=label(name,'아이디','한글·영문·숫자·_·- 2~12자'),hiding=label(secret,'비밀번호','8~100자')
   const reveal=button('reveal',()=>show(secret.type==='password'))
-  const advice=make('p','advice','다른 곳에서 쓰지 않는 비밀번호로 정해 주세요. 이메일을 받지 않아 잊은 비밀번호는 찾아 드릴 수 없습니다.')
+  const advice=make('p','advice','여기서만 쓸 비밀번호를 정하세요. 잊었다면 운영자에게 재설정을 요청하세요.')
   advice.id='entryAdvice'
   const error=make('p','error')
   error.id='entryError'
@@ -228,7 +228,7 @@ function createEntry(root,{submit}){
   })
   form.noValidate=true
   unrepeated(form)
-  root.append(make('p','why','로그인하면 접속한 사람과 대전하고 전적이 남습니다.'),count,make('div','ops',...ops),form)
+  root.append(make('p','why','로그인 없이 CPU 대전과 연습을 즐겨 보세요.'),count,make('div','ops',...ops),form)
   let op,busy=false
 
   function show(plain){
@@ -267,16 +267,18 @@ function createEntry(root,{submit}){
     const id=name.value.normalize('NFC').trim(),wrong=check(op,id,secret.value)
     if(wrong)return complain(wrong,blamed(wrong))
     complain()
-    busy=true
+    busy=name.readOnly=secret.readOnly=true
+    for(const tab of ops)tab.disabled=true
     form.setAttribute('aria-busy','true')
     put(caption,copy[op].busy)
     const inside=root.contains(document.activeElement)
     const answer=await submit(op,{name:id,password:secret.value})
-    busy=false
+    busy=name.readOnly=secret.readOnly=false
+    for(const tab of ops)tab.disabled=false
     form.removeAttribute('aria-busy')
     put(caption,copy[op].label)
     // What was typed stays. A taken name or a wrong password is one edit away.
-    if(answer.error)return complain(answer.error,inside?blamed(answer.error):undefined)
+    if(answer.error)return complain(answer.error,inside&&root.contains(document.activeElement)?blamed(answer.error):undefined)
     secret.value=''
     show(false)
     known.set()

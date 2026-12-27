@@ -1001,6 +1001,19 @@ taught([{id:'coil',command:'360',buttons:'punch',frames:40,grab:{from:5,to:8,rea
   until(s,()=>foe.hp===100,0,0,400)
   assert.equal(s.time,60)
 }
+// Down to the last point of health, the next jab must still leave the same window
+// for a follow-up. No knockout freeze or launch in a drill.
+{
+  const s=duel(1,1,.8,{drill:true}),foe=s.fighters[1]
+  once(s,bits.jab,clips.jab.active[0]-1)
+  foe.hp=1
+  stepMatch(s,[0,0])
+  assert.deepEqual(events(s).map(e=>e.type),['hit'])
+  assert.deepEqual([foe.hp,foe.move,foe.stun,foe.loss],[1,'hurt',strikes.jab.stun,strikes.jab.damage])
+  stepMatch(s,[bits.cross,0])
+  until(s,()=>foe.combo===2)
+  assert.equal(events(s,'hit')[0].move,'cross')
+}
 
 // Browser prediction and authoritative server can start on either side of a JSON
 // snapshot, including buffered input, hitstop, throws, shots and super moves. And

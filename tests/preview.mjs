@@ -121,10 +121,11 @@ try{
     const [name,way]=[...row.querySelectorAll('span,small')].map(el=>el.getBoundingClientRect())
     return name.height>24||name.right>way.left||way.right>row.getBoundingClientRect().right-4
   }).map(row=>row.title))
-  for(const {id} of roster.filter(({id})=>finisher(id).command.length>8))for(const size of [[1366,768],[1010,700],[844,390]]){
+  for(const {id} of roster.filter(({id})=>finisher(id).command.length>8))for(const size of [[1366,768],[1010,700],[844,390],[781,768]]){
     await p.setViewportSize({width:size[0],height:size[1]})
     await p.goto(new URL('/lab.html?fighter='+id,lab).href)
     await p.waitForSelector('.special')
+    await p.evaluate(()=>document.fonts.ready)
     assert.deepEqual(await lines(),[],'at '+size)
   }
   await p.setViewportSize({width,height})

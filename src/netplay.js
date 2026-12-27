@@ -5,6 +5,7 @@ import {everything} from './commands.js'
 // itself after it was lost.
 export function connect({token,ws=true,onUpdate,onError}){
   const WS=globalThis.WebSocket
+  const host=window
   const endpoint=new URL('/api/duel',location.href)
   const address=new URL('/duel',location.href)
   address.protocol=endpoint.protocol==='https:'?'wss:':'ws:'
@@ -35,7 +36,8 @@ export function connect({token,ws=true,onUpdate,onError}){
   function stop(){
     closed=true
     for(const id of [timer,guard,redial])clearTimeout(id)
-    window.removeEventListener('pagehide',goodbye)
+    host.removeEventListener('pagehide',goodbye)
+    host.removeEventListener('pageshow',resume)
     socket?.close()
   }
   function close(){
@@ -46,6 +48,9 @@ export function connect({token,ws=true,onUpdate,onError}){
   // The page goes away, but perhaps only to come back after a reload.
   function goodbye(){
     post({op:'bye',stamp:performance.now()},true).catch(()=>{})
+  }
+  function resume(event){
+    if(event.persisted&&!closed)send()
   }
   function fail(message){
     if(closed)return
@@ -184,7 +189,8 @@ export function connect({token,ws=true,onUpdate,onError}){
     next.onerror=next.onclose=()=>{if(socket===next)fallback()}
   }
 
-  window.addEventListener('pagehide',goodbye)
+  host.addEventListener('pagehide',goodbye)
+  host.addEventListener('pageshow',resume)
   schedule(0)
   if(ws&&WS)dial()
   return {

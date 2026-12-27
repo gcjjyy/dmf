@@ -25,13 +25,18 @@ function row(person,own){
   return line
 }
 
+let latest=0
 async function load(){
-  $('retry').hidden=true
+  const request=++latest
+  $('retry').disabled=true
+  $('retry').textContent='불러오는 중'
   const data=await account('ranking')
+  if(request!==latest)return
+  $('retry').disabled=false
+  $('retry').textContent=data.error?'다시 불러오기':'새로고침'
   if(data.error){
     // What is on the page already stays there.
     $('note').textContent=data.error
-    $('retry').hidden=false
     return
   }
   const {ranking,players,mine}=data

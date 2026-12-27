@@ -82,7 +82,7 @@ export function createDuelServer({onResult,timing,begin=createMatch,clock=()=>pe
     room.players=pair.map(({user,fighter},seat)=>({
       room,seat,user,fighter,token:randomBytes(24).toString('base64url'),
       page:undefined,former:[],socket:null,via:null,joined:false,quit:false,
-      last:now,asked:now,patience:t.lost,parted:0,since:now,count:0,
+      last:now,asked:now,patience:t.lost,parted:0,stamp:0,since:now,count:0,
       mask:0,queue:[],seq:0,ack:0,rematch:false
     }))
     for(const p of room.players)seats.set(p.token,p)
@@ -150,7 +150,7 @@ export function createDuelServer({onResult,timing,begin=createMatch,clock=()=>pe
       if(end){
         room.state=end
         settle(room,now)
-      }else if(now-rival.last<=t.quiet)settle(room,now,rival.seat,'left')
+      }else if(here(rival,now))settle(room,now,rival.seat,'left')
     }
     close(room,now,{ending:'void'})
   }
@@ -178,6 +178,14 @@ export function createDuelServer({onResult,timing,begin=createMatch,clock=()=>pe
     p.room.revision++
     p.room.fresh=true
   }
+  // A vote belongs to the page that cast it. A brief change of transport
+  // keeps it, a goodbye or a different page in this seat takes it back.
+  function withdraw(p){
+    if(!p.rematch)return
+    p.rematch=false
+    p.room.revision++
+    p.room.fresh=true
+  }
   // A reload, another tab or another device takes the seat over. What the page
   // before it still sends must not steer the match, end it or take it back.
   function board(p,page){
@@ -186,7 +194,8 @@ export function createDuelServer({onResult,timing,begin=createMatch,clock=()=>pe
     p.former=[...p.former.slice(-7),p.page]
     p.page=page
     still(p)
-    p.seq=p.ack=p.parted=0
+    withdraw(p)
+    p.seq=p.ack=p.parted=p.stamp=0
     const old=p.socket
     p.socket=null
     old?.close(1000)
@@ -202,6 +211,7 @@ export function createDuelServer({onResult,timing,begin=createMatch,clock=()=>pe
     if(++p.count>180)return invalid
     const {room}=p
     if(room.status==='left'||msg.stamp<p.parted)return
+    p.stamp=Math.max(p.stamp,msg.stamp)
     hear(p,now)
     p.via=via
     const running=room.status==='playing'&&!room.result
@@ -228,16 +238,16 @@ export function createDuelServer({onResult,timing,begin=createMatch,clock=()=>pe
     const page=pageOf(msg)
     if(!p||page!==undefined&&page!==p.page)return
     if(msg.op==='leave')return leave(p,now)
+    // The page may already have returned from the browser cache by the time
+    // its goodbye arrives over HTTP. Only compare times from the same page.
+    const dated=page!==undefined&&Number.isFinite(msg.stamp)
+    if(dated&&msg.stamp<Math.max(p.stamp,p.parted))return
     still(p)
     p.last=now
     p.joined=false
     p.patience=t.bye
-    p.parted=page!==undefined&&Number.isFinite(msg.stamp)?msg.stamp:0
-    // Whoever comes back has to want the next match again.
-    if(!p.rematch)return
-    p.rematch=false
-    p.room.revision++
-    p.room.fresh=true
+    p.parted=dated?msg.stamp:0
+    withdraw(p)
   }
 
   function step(room,now){
@@ -265,7 +275,7 @@ export function createDuelServer({onResult,timing,begin=createMatch,clock=()=>pe
     }
     // A browser slows the timers of a hidden tab down but still answers pings,
     // so a player who looks away for a moment is not taken for gone.
-    for(const p of players)if(p.socket?.readyState===WebSocket.OPEN&&now-Math.max(p.last,p.asked)>t.ping){
+    for(const p of players)if(p.joined&&p.socket?.readyState===WebSocket.OPEN&&now-Math.max(p.last,p.asked)>t.ping){
       p.asked=now
       p.socket.ping()
     }
@@ -309,7 +319,7 @@ export function createDuelServer({onResult,timing,begin=createMatch,clock=()=>pe
   // turned away, the page asks over HTTP and gets the reason there.
   function greet(ws,msg){
     const p=typeof msg.token==='string'?seats.get(msg.token):undefined,now=clock()
-    if(!p||!board(p,pageOf(msg)))return ws.close(1008)
+    if(!p||!board(p,pageOf(msg))||Number.isFinite(msg.stamp)&&msg.stamp<p.parted)return ws.close(1008)
     const old=p.socket
     p.socket=p.via=ws
     old?.close(1000)
@@ -319,7 +329,7 @@ export function createDuelServer({onResult,timing,begin=createMatch,clock=()=>pe
       // Unless the page went over to HTTP before this line was found dead.
       if(p.via===ws)still(p)
     })
-    ws.on('pong',()=>{if(p.socket===ws&&p.via===ws)p.last=clock()})
+    ws.on('pong',()=>{if(p.joined&&p.socket===ws&&p.via===ws)p.last=clock()})
     listen(ws,msg=>{
       if(p.socket!==ws)return
       const now=clock()

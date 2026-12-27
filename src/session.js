@@ -50,7 +50,7 @@ export function createChannel({hello,onSnapshot,onLink}){
   // off: not wanted. down: trying. ws and http: the transport that is working.
   let line='off',socket=null,tries=0,redial,guard=0,next
   // seated: had the seat since it was opened. asked: time of the last request.
-  let since=0,seen=0,seated=false,blocked=false,asked=0,turn=Promise.resolve()
+  let since=0,seen=0,seated=false,blocked=false,asked=0,turn=Promise.resolve(),generation=0
   const live=()=>line==='ws'||line==='http'
   // The server drops a page that is silent for 12 seconds. Whoever slept that
   // long has to start again. Date goes on while a device sleeps, other clocks
@@ -58,8 +58,15 @@ export function createChannel({hello,onSnapshot,onLink}){
   const stale=()=>line==='http'&&Date.now()-asked>10000
   const relax=()=>{clearTimeout(guard);guard=0}
 
+  // An in-flight reply belongs to the old connection. Commands queued behind
+  // it must never be sent after another account signs in.
+  function resetPolls(){
+    generation++
+    turn=Promise.resolve()
+  }
   function hangUp(){
     clearTimeout(redial);clearTimeout(next);relax()
+    resetPolls()
     const old=socket
     socket=null
     old?.close()
@@ -102,28 +109,30 @@ export function createChannel({hello,onSnapshot,onLink}){
   function call(){
     if(!stale()&&!(seated&&line==='down'))return dial()
     // A request that hangs on the dead line must not hold this one up.
-    turn=Promise.resolve()
+    resetPolls()
     poll('sync')
   }
   // While polling works, a new socket is tried next to it and takes over with
   // its first answer. Nothing is dropped if it cannot connect.
   function dial(){
     clearTimeout(redial);relax()
-    const old=socket,ws=new WebSocket(address)
-    socket=ws
+    const old=socket
+    socket=null
     old?.close()
+    let ws=null
     const fail=()=>{
       if(ws!==socket)return
       relax()
       socket=null
-      ws.close()
+      ws?.close()
       if(line==='ws')return lost()
       blocked=true
       if(line==='http')again(60000)
       else poll('lobby')
     }
+    try {socket=ws=new WebSocket(address)} catch {return fail()}
     guard=setTimeout(fail,4000)
-    ws.onopen=()=>ws.send(JSON.stringify({op:'lobby',tab,v,...hello()}))
+    ws.onopen=()=>{if(ws===socket)ws.send(JSON.stringify({op:'lobby',tab,v,...hello()}))}
     ws.onclose=ws.onerror=fail
     ws.onmessage=e=>{
       if(ws!==socket)return
@@ -147,8 +156,9 @@ export function createChannel({hello,onSnapshot,onLink}){
       if(document.hidden)return
     }
     let data,sent
+    const current=generation
     const answer=turn.then(()=>{
-      if(line==='off')throw new Error('closed')
+      if(current!==generation||line==='off')throw new Error('closed')
       sent=asked=Date.now()
       return post('/api/lobby',{op,tab,v,...hello(),...msg})
     })
@@ -158,6 +168,7 @@ export function createChannel({hello,onSnapshot,onLink}){
       // It waited out a nap and tells how things were before.
       if(Date.now()-sent>10000)throw new Error('outdated')
     }catch{
+      if(current!==generation)return
       if(line==='down'){
         onLink('down')
         again()
@@ -165,7 +176,7 @@ export function createChannel({hello,onSnapshot,onLink}){
       else if(line==='http')lost()
       return
     }
-    if(line==='off'||line==='ws')return
+    if(current!==generation||line==='off'||line==='ws')return
     const first=line!=='http'
     receive(data,'http')
     if(line!=='http')return

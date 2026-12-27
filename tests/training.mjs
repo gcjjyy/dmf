@@ -289,7 +289,15 @@ test('combos are counted and the best one survives a restart',()=>{
   assert.equal(t.combo.hits,steps.length)
   const best=t.best
   assert.equal(best.damage,t.combo.damage)
-  t.restart();close(t,.95)
+  assert(t.inputs.length&&t.landed.size)
+  const reached=[...t.landed]
+  t.restart()
+  assert.deepEqual(t.inputs,[],'a new attempt starts with an empty input history')
+  assert.equal(t.report,null)
+  assert.equal(t.combo,null)
+  assert.deepEqual([...t.landed],reached)
+  assert.equal(t.best,best)
+  close(t,.95)
   play(t,[jab,4],[0,60])
   assert.equal(t.combo.hits,1)
   assert.equal(t.best,best)

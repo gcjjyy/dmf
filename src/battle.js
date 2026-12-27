@@ -227,7 +227,9 @@ function study(id=picks[picker]){
 // Both sides are known before the first blow. Show who meets whom while the
 // two clients join, then the server's first state opens the match.
 function beginOnline(found){
-  net?.close();network=null;joined=false
+  // An absent opponent sends us straight back to matchmaking. The previous
+  // connection can still be here, even though its dialog was never dismissed.
+  net?.close();net=network=null;joined=false
   dismiss()
   players=found.players;seat=found.seat;queued=found.queued
   setMode('online')
@@ -348,7 +350,10 @@ function quit(){
 }
 $('exit').onclick=()=>{
   if((mode==='cpu'||mode==='training')&&!finished&&!paused)pause()
-  else if(mode==='online'&&network&&!finished&&$('overlay').hidden)quit()
+  else if(mode==='online'&&network&&!finished){
+    // A second tap on Exit must not stand in for the answer.
+    if($('overlay').hidden)quit()
+  }
   else lobby()
 }
 $('full').onclick=async()=>{
@@ -411,6 +416,7 @@ function walk(across,down){
 document.addEventListener('keydown',e=>{
   if(e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.defaultPrevented)return
   const at=document.activeElement,arrow={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
+  if(at.closest('#mixer'))return
   if(!$('overlay').hidden){
     if(e.repeat||performance.now()-opened<400)return
     const answers=[$('back'),$('confirm')].filter(button=>!button.hidden)
@@ -437,7 +443,9 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&(mode==='cpu'||mode==='training')&&!paused&&!finished)pause()
 })
 window.addEventListener('blur',()=>{if(mode==='cpu'&&!paused&&!finished)pause()})
-window.addEventListener('pageshow',e=>{if(e.persisted)lobby()})
+// A page restored from the back/forward cache still owns its seat. Returning
+// to the lobby would send a leave request while the connection is resuming.
+window.addEventListener('pageshow',e=>{if(e.persisted&&mode!=='online')lobby()})
 $('pad').oncontextmenu=e=>e.preventDefault()
 // While one thumb holds the pad, a second finger never produces a click. A
 // browser that sends one after all must not press the button twice.

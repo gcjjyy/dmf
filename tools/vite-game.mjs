@@ -1,6 +1,7 @@
 // The game server inside Vite: accounts, lobby and matches answer on the same
 // addresses as in server.mjs. vite.config.js and the browser tests use it.
 import {join} from 'node:path'
+import {precompress} from './compression.mjs'
 import {version} from './version.mjs'
 
 // `options` go to createGameServer(), for example an empty database in a test.
@@ -11,6 +12,7 @@ export function gamePlugin(options){
     // The page says with which rules it was built. server.mjs reads the same
     // value from the file.
     config:()=>({define:{__DMF_VERSION__:JSON.stringify(current)}}),
+    writeBundle({dir},bundle){precompress(dir,bundle)},
     generateBundle(){
       this.emitFile({type:'asset',fileName:'version.txt',source:current})
     },

@@ -61,7 +61,7 @@
 .primer[data-input=keys] [data-key=right]{grid-area:2/3}
 
 @media(orientation:portrait){
-  .brief{font-size:clamp(14px,4.4vw,27px)}
+  .brief{font-size:clamp(14px,min(4.4vw,2.3dvh),27px)}
 }
 /* The bars of a browser take a sixth of a phone. What has to be read comes first, then
    the title. */
@@ -69,7 +69,7 @@
   .brief{gap:clamp(5px,1.1vh,8px);padding-block:8px}
   .brief h2{font-size:10.5vh}
 }
-@media(orientation:portrait) and (max-height:600px){
+@media(orientation:portrait) and (max-height:635px){
   .brief{font-size:clamp(12.5px,min(4.4vw,2.75vh),16px)}
   .brief h2{display:none}
 }

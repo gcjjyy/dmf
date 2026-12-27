@@ -4,6 +4,7 @@
 .ranking nav .accent{background:var(--one);white-space:nowrap}
 .ranking main{display:block;height:auto;max-width:800px;margin:auto;padding:clamp(22px,5vh,48px) var(--g) max(40px,env(safe-area-inset-bottom))}
 .ranking h1{font-size:clamp(27px,4vw,40px);font-weight:900;letter-spacing:-.06em;line-height:1.2}
+.ranking .heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .rule{margin:6px 0 22px;color:var(--muted);word-break:keep-all}
 #mine{margin-bottom:14px;padding:12px 16px;border-radius:9px;background:var(--panel);border:1px solid var(--line)}
 #mine b{color:var(--two)}
@@ -23,7 +24,8 @@
 #board .who small{align-self:start;font-size:12px;color:var(--muted)}
 #note{padding:26px 0;color:var(--muted);word-break:keep-all}
 #board:not([hidden])+#note{padding:16px 0;font-size:13px}
-#retry{height:38px;padding:0 16px;background:#24243a}
+#retry{height:38px;min-width:110px;background:#24243a;font-size:14px}
+#retry:enabled:hover{background:#393951}
 @media(max-width:480px){
   #board :is(th,td){min-width:0;padding-inline:5px}
   #board :is(th,td):first-child{min-width:38px}

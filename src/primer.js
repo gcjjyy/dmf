@@ -39,6 +39,11 @@ const asks=({command})=>command[0]==='['?'누르고 있다가 이어 누르면 �
 // once if this player has seen the card before.
 export function primer(container,done,fighter=1){
   if(known())return done()
+  showControls(container,fighter,done)
+}
+
+// Reading the card from the guide never starts a match.
+export function showControls(container,fighter,done){
   if(off)return
   const input=hands(),touch=input==='touch'
   const cap=(icon,name)=>{
@@ -49,8 +54,8 @@ export function primer(container,done,fighter=1){
   // Words that belong together stay on one line.
   const phrase=(...parts)=>{const span=make('span');span.append(...parts);return span}
   const line=(kind,...parts)=>{const p=make('p',kind);p.append(...parts.flatMap(part=>[part,' ']));return p}
-  const card=make('section','primer'),brief=make('div','brief'),title=make('h2','','READY?')
-  const go=make('button','',touch?'화면을 누르면 시작':'아무 키나 누르면 시작')
+  const card=make('section','primer'),brief=make('div','brief'),title=make('h2','',done?'READY?':'HOW TO')
+  const go=make('button','',!done?'가이드로 돌아가기':touch?'화면을 누르면 시작':'아무 키나 누르면 시작')
   const pad=make('div','pad'),halves=[make('div'),make('div')]
   card.dataset.input=input
   card.setAttribute('role','dialog')
@@ -82,9 +87,13 @@ export function primer(container,done,fighter=1){
     if(!off||!(time-shown>=settle))return
     remember()
     off()
-    done()
+    done?.()
   }
   function type(e){
+    if(e.key==='Tab'){
+      e.preventDefault()
+      return go.focus()
+    }
     if(mute.includes(e.key)||e.ctrlKey||e.altKey||e.metaKey)return
     // The key belongs to the card, neither the lobby nor the match may see it.
     e.preventDefault()

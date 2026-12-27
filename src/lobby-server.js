@@ -352,7 +352,12 @@ export function createLobbyServer({store,duel,identify,version,timing,clock=()=>
   function audit(now){
     for(const e of entries.values())if(now>=e.audit){
       e.audit=now+t.audit
-      try {if(!store.session(e.session))drop(e.user.id,e.session)}
+      try {
+        // A second device may be watching the lobby while the original
+        // sign-in still controls the match. Check both after a password reset.
+        if(e.room&&e.host!==e.session&&!store.session(e.host))drop(e.user.id,e.host)
+        if(!store.session(e.session))drop(e.user.id,e.session)
+      }
       catch(error){console.error(error)}
       return
     }

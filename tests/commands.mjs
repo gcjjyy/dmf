@@ -220,10 +220,23 @@ for(const [middle,move] of [[0,'back'],[5.05,'guard']]){
 }
 
 // ---------------------------------------------------------- a move of his own
-// Every kind of command brings out its move, on both sides, from a slow and from
-// a quick hand, on the floor and in the air.
 const wave=[0,2.4,0,2]
 const sample={id:'move',command:'236',buttons:'punch',frames:40}
+// A player rising from a low guard may have just completed a motion. Both light
+// buttons must still give the same back throw as the dedicated throw button.
+taught([{...sample,command:'214'}],()=>{
+  for(const button of [bits.throw,bits.jab|bits.shin]){
+    const s=duel(1,1,.8),[me]=s.fighters
+    stepMatch(s,[D,0])
+    stepMatch(s,[L|D,0])
+    stepMatch(s,[L|button,0])
+    assert.equal(me.move,'throw')
+    until(s,()=>me.move==='toss',L,0,10)
+    assert.equal(me.toss,-1)
+  }
+})
+// Every kind of command brings out its move, on both sides, from a slow and from
+// a quick hand, on the floor and in the air.
 const commands=[...Object.keys(motions),'','6','4','3','1','2','dash','mash']
 for(const command of commands)for(const air of [false,true]){
   if(air&&['','360','[2]8','dash','mash'].includes(command))continue
@@ -611,6 +624,13 @@ taught([{...sample,command:'2',air:true,frames:30,hits:[{at:6,to:24,box:[0,.9,-.
     assert.equal(hit('big',45).skill,'boom')
     assert.equal(hit('big',45).lost,Math.round(12*(1+.01*hit('big',45).wait)))
     assert.ok(hit('big',45).wait>=30)
+    // In a trade both blows keep the charge they had before either fighter recoiled.
+    const trade=duel(1,1,1.4)
+    for(const way of [D,D|R,R|bits.cross])stepMatch(trade,[way,flip(way)])
+    advance(trade,19,bits.cross,bits.cross)
+    assert.deepEqual(trade.fighters.map(f=>f.wait),[10,10])
+    until(trade,()=>events(trade,'hit').length)
+    assert.deepEqual(events(trade,'hit').map(e=>e.amount),[18,18])
   })
 }
 // mash: pressed again in time it goes back from the end of the window, as often as

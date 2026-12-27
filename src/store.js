@@ -79,6 +79,7 @@ export function openStore(path){
 
   const sql=text=>db.prepare(text)
   const byKey=sql('SELECT id,name,password,wins,losses FROM users WHERE key=?')
+  const current=sql('SELECT 1 FROM users WHERE id=? AND password=?')
   const byId=sql('SELECT id,name,wins,losses FROM users WHERE id=?')
   const addUser=sql('INSERT INTO users(name,key,password,created) VALUES(?,?,?,?) ON CONFLICT(key) DO NOTHING')
   const setPassword=sql('UPDATE users SET password=? WHERE id=?')
@@ -130,11 +131,16 @@ export function openStore(path){
         dropSessions.run(id)
       })
     },
-    addSession(token,user,expires,now=Date.now()){
-      transaction(()=>{
+    addSession(token,user,expires,now=Date.now(),sealed){
+      return transaction(()=>{
+        // A reset in another process may have finished during verification.
+        // Check under the same write lock as the insert.
+        if(sealed!==undefined&&!current.get(user,sealed))return false
         dropExpired.run(now)
+        // Make room first. Tied expiry times cannot evict the new token.
+        dropOldest.run(user,DEVICES-1)
         addSession.run(token,user,expires)
-        dropOldest.run(user,DEVICES)
+        return true
       })
     },
     session(token,now=Date.now()){

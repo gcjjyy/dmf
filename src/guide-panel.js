@@ -8,6 +8,7 @@ import {differences,glossary,guide} from './guide.js'
 import {perform} from './hands.js'
 import {partnerOf} from './measure.js'
 import {caps} from './movelist.js'
+import {showControls} from './primer.js'
 import {write} from './spelling.js'
 import {pacer,snapshot,tween} from './pace.js'
 
@@ -57,9 +58,10 @@ export function createGuidePanel({root,caption,portrait,hear,onPractice}){
   }))
   faces.setAttribute('role','group')
   faces.setAttribute('aria-label','캐릭터')
+  const help=button('controls',()=>showControls(document.body,id),'조작법')
   const chapter=make('div','chapter')
   const page=make('div','page',
-    make('header','',make('h1','','스킬 가이드'),back,forth),faces,chapter)
+    make('header','',make('h1','','스킬 가이드'),help,back,forth),faces,chapter)
   page.tabIndex=-1
   for(const el of [root,caption])el.classList.add('lettered')
   root.replaceChildren(page,button('accent practice',()=>onPractice(id),icon(Target),'이 캐릭터로 연습하기'))
@@ -226,8 +228,21 @@ export function createGuidePanel({root,caption,portrait,hear,onPractice}){
   }
   // The volume sliders use the same keys.
   function browse(e){
+    if(e.defaultPrevented||e.target.tagName==='INPUT'||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+      e.preventDefault()
+      const rows=[...chapter.querySelectorAll('.row')]
+      const index=rows.findIndex(row=>row.getAttribute('aria-pressed')==='true')
+      const next=rows[index+(e.key==='ArrowUp'?-1:1)]
+      if(next){
+        next.click()
+        next.focus({preventScroll:true})
+        next.scrollIntoView({block:'nearest'})
+      }
+      return
+    }
     const arrow={ArrowLeft:back,ArrowRight:forth}[e.key]
-    if(!arrow||e.target.tagName==='INPUT'||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return
+    if(!arrow)return
     e.preventDefault()
     arrow.click()
   }

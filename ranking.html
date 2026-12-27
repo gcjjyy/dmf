@@ -25,15 +25,17 @@
       <nav><a class="accent" href="/">대전하러 가기</a></nav>
     </header>
     <main>
-      <h1>온라인 랭킹</h1>
-      <p class="rule">온라인 대전 결과만 셉니다. 승수가 많은 순서이고, 같으면 패배가 적은 쪽이 위입니다.</p>
+      <div class="heading">
+        <h1>온라인 랭킹</h1>
+        <button id="retry" aria-controls="board mine note" disabled>불러오는 중</button>
+      </div>
+      <p class="rule">승수가 같으면 패배가 적은 사람이 앞섭니다. 승패가 모두 같으면 공동 순위입니다.</p>
       <p id="mine" hidden></p>
       <table id="board" hidden>
         <thead><tr><th scope="col">순위</th><th scope="col">아이디</th><th scope="col">승</th><th scope="col">패</th><th scope="col">승률</th></tr></thead>
         <tbody></tbody>
       </table>
       <p id="note" role="status">불러오는 중입니다.</p>
-      <button id="retry" hidden>다시 불러오기</button>
     </main>
     <script type="module" src="/src/ranking.js"></script>
   </body>

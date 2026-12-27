@@ -280,6 +280,9 @@ function rules(){
     b.update(2,[[0,bits.right]],{stamp:130})
     pass(50)
     assert.deepEqual([q.mask,q.joined,q.patience],[bits.right,true,10_000])
+    // A delayed HTTP goodbye from before the page woke up must not undo it.
+    b.say({op:'bye',stamp:120})
+    assert.deepEqual([q.mask,q.joined,q.patience],[bits.right,true,10_000])
     // A new page counts its time from the start.
     b.say({op:'bye',stamp:140})
     wire(q,'reloaded').update(1,[[0,bits.down]],{stamp:3})
@@ -367,6 +370,20 @@ function rules(){
     kept.began-=3_600_000
     pass(8)
     assert.deepEqual([kept.status,kept.result.ending,recorded.length],['left','ko',1])
+  })
+  // A cached page can still answer pings in the browser after its goodbye.
+  // That is neither a return nor a player present to claim a forfeit.
+  rule(()=>{
+    const [room,a,b]=fight()
+    a.say({op:'bye'})
+    pass(5900)
+    assert.equal(room.status,'playing')
+    pass(200)
+    assert.deepEqual([room.status,b.last.result?.winner,recorded.length],['left',1,1])
+    const [other,c,d]=fight()
+    c.say({op:'bye'})
+    d.say({op:'leave'})
+    assert.deepEqual([other.result,recorded.length],[{ending:'void'},1])
   })
 
   // Nothing counts before the first round.
@@ -456,6 +473,21 @@ function rules(){
     wire(p)
     pass(8)
     assert.deepEqual([b.last.state.phase,recorded.length],['intro',2])
+  })
+  // A different page taking over the seat has not asked for another match.
+  rule(()=>{
+    const [room,a,b,p]=fight()
+    room.state.phase='over';room.state.winner=0
+    pass(8)
+    a.update(1,[],{rematch:true})
+    pass(8)
+    const next=wire(p,'another')
+    b.update(1,[],{rematch:true})
+    pass(8)
+    assert.deepEqual([next.last.rematch,b.last.state.phase],[[false,true],'over'])
+    next.update(1,[],{rematch:true})
+    pass(8)
+    assert.equal(b.last.state.phase,'intro')
   })
   // The last blow decides. Whoever leaves during the celebration, the winner on
   // the way out or the loser in anger, changes nothing about it.
@@ -840,6 +872,24 @@ const scenarios={
     await until(()=>!q.socket,'the old line gone')
     assert.equal(q.mask,bits.down)
     await until(()=>b.now.masks[1]===bits.down,'the other side')
+  },
+
+  // A restored page announces itself immediately, even while it is waiting
+  // for its next scheduled poll. It stops listening once the match ends.
+  async restored(){
+    const r=room(main,3,3),p=r.players[0],a=play(p,{ws:false})
+    await until(()=>a.now,'the polling page')
+    const show=()=>a.window.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}))
+    a.window.dispatchEvent(new Event('pagehide'))
+    await until(()=>!p.joined,'the goodbye')
+    const count=a.count('update')
+    show()
+    assert.equal(a.count('update'),count+1)
+    await until(()=>p.joined,'the page returned')
+    a.net.close()
+    const done=a.count('update')
+    show()
+    assert.equal(a.count('update'),done)
   },
 
   // A reload, then the same match opened a second time next to the first page.

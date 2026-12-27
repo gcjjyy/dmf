@@ -11,7 +11,7 @@ export { bits } from './commands.js'
 export { combatPose,warm } from './contact.js'
 
 const blows=buttons.reduce((mask,name)=>mask|bits[name],0)
-const presses=blows|bits.up|bits.throw
+const throws=bits.jab|bits.shin
 const holds=bits.left|bits.right|bits.down
 export const {wall}=stage
 const gravity=.0046, minute=3600
@@ -196,7 +196,9 @@ function wound(s,i,{x,y,damage,stun=0,push=0,fell=null,power=1,spot='head',skill
   const away=side||Math.sign(d.x-a.x)||a.face
   const floating=aloft(d),lift=d.lift,part=struck(d,y,spot)
   const juggle=d.move==='air'?d.juggle+(d.by===number?0:1):held||d.move==='held'?d.juggle:0
-  d.hp=Math.max(held||spare?1:0,d.hp-amount)
+  // Restoring the last point after the exchange would already have launched the
+  // partner and interrupted the combo with a knockout freeze.
+  d.hp=Math.max(s.drill||held||spare?1:0,d.hp-amount)
   d.combo=before+1
   d.links=links
   d.by=number
@@ -239,7 +241,7 @@ function wound(s,i,{x,y,damage,stun=0,push=0,fell=null,power=1,spot='head',skill
 
 // Everything about the blow comes in with the hit. In a trade the first blow
 // has already replaced the other attacker's move by the time his lands.
-function resolve(s,i,{hit,spot,skill,move,frame,answer,serial,shot,trade}){
+function resolve(s,i,{hit,spot,skill,move,frame,answer,serial,wait,shot,trade}){
   const a=s.fighters[i],d=s.fighters[1-i]
   const from=traits[a.id],to=traits[d.id]
   const mine=!shot&&a.serial===serial&&a.move===move
@@ -247,7 +249,7 @@ function resolve(s,i,{hit,spot,skill,move,frame,answer,serial,shot,trade}){
   const family=skill?1:(limb.endsWith('Foot')?from.kick:from.punch)*
     (hit.level==='low'?from.low:1)*(hit.air?from.air:1)
   const tip=!!hit.tip&&spot.far>hit.tip.beyond
-  const charge=1+(shot?shot.gain||0:skill?(skill.hold?.gain||0)*a.wait:0)
+  const charge=1+(shot?shot.gain||0:skill?(skill.hold?.gain||0)*wait:0)
   const damage=(tip?hit.tip.damage:hit.damage)*family*charge,{power}=hit
   const side=shot?shot.dir*Math.sign(shot.vx||1):Math.sign(d.x-a.x)||a.face
   if(mine){a.spent=true;a.touch=frame}
@@ -308,7 +310,9 @@ function resolve(s,i,{hit,spot,skill,move,frame,answer,serial,shot,trade}){
 // fighter is free to act on them. A button already down when the fight starts
 // counts as pressed at that moment.
 function remember(f,foe,mask,frozen){
-  const edge=mask&~f.hold,pressed=edge&presses,was=f.hold
+  const edge=mask&~f.hold,was=f.hold
+  // Read a throw before the two light buttons can complete a special move.
+  const pressed=edge&bits.throw||(edge&throws)===throws?bits.throw:edge&(blows|bits.up)
   f.hold=mask
   if(f.turned<99)f.turned++
   if(f.past<99)f.past++
@@ -349,9 +353,8 @@ function remember(f,foe,mask,frozen){
   }
 }
 
-const throws=bits.jab|bits.shin
 function intent(q){
-  if(q&bits.throw||(q&throws)===throws)return 'throw'
+  if(q&bits.throw)return 'throw'
   const button=buttons.find(name=>q&bits[name])
   if(button)return q&bits.down?crouching[button]:button
   return q&bits.up?'jump':''
@@ -1130,7 +1133,7 @@ function exchange(s){
   // Resolve both contacts before applying stun. A trade can cause a double KO.
   const hits=s.fighters.map((a,i)=>{
     const d=s.fighters[1-i],met=strikeAt(a,d)
-    return met&&{...met,move:a.move,serial:a.serial,answer:answerOf(d,met.hit,met.skill,[Math.sign(a.x-d.x)||-a.face])}
+    return met&&{...met,move:a.move,serial:a.serial,wait:a.wait,answer:answerOf(d,met.hit,met.skill,[Math.sign(a.x-d.x)||-a.face])}
   })
   turnShots(s)
   if(s.shots.length)s.fighters.forEach((a,i)=>{
@@ -1171,7 +1174,6 @@ function exchange(s){
   }
   if(s.drill){
     for(const f of s.fighters)if(f.hp<100&&!f.combo&&neutral.has(f.move)&&!f.stun)f.hp=Math.min(100,f.hp+2)
-    if(s.fighters.some(f=>!f.hp))for(const f of s.fighters)if(!f.hp)f.hp=1
     return
   }
   // The clock waits for a super move until its last blow is out: nobody spends his

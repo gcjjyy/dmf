@@ -35,9 +35,13 @@ if(!chosen.length){
     let said=''
     const child=spawn(process.execPath,[file,...share],{stdio:['ignore','pipe','pipe']})
     for(const stream of [child.stdout,child.stderr])stream.on('data',data=>{said+=data})
-    child.on('close',code=>{process.stdout.write(said);done(code)})
+    child.on('close',(code,signal)=>{
+      process.stdout.write(said)
+      if(signal)console.error('Kits '+share.join(', ')+' stopped by '+signal)
+      done(code)
+    })
   })))
-  process.exit(ends.some(Boolean)?1:0)
+  process.exit(ends.every(code=>code===0)?0:1)
 }
 
 // ------------------------------------------------------------------- findings

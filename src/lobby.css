@@ -379,6 +379,24 @@ body:has(#profile[open]) #mixer{display:none}
   #profile .act{align-self:end;margin-top:12px}
   #profile .act button{height:42px;font-size:15px}
 }
+/* On a short phone the form needs the full column. Keep the mode buttons
+   over the faces so that submitting never requires finding a hidden button. */
+@media(max-height:390px) and (orientation:landscape){
+  [data-way=online]:has(#entry:not([hidden])) .picker-title{display:none}
+  [data-way=online]:has(#entry:not([hidden])) .modes{grid-area:1/1}
+  #entry{grid-row-start:1}
+  #entry .line{gap:3px}
+  #entry .line label{flex:none}
+  #entry .ops{flex:none}
+}
+@media(max-height:348px) and (orientation:landscape){
+  #entry .why{display:none}
+  #entry .below{margin:3px 0 5px}
+  #entry .advice{word-break:normal}
+}
+@media(max-height:316px) and (orientation:landscape){
+  #entry .advice{display:none}
+}
 /* Upright and as low as that, the list of people leaves the stage a narrow strip. Names
    and letters would be cut in half there. */
 @media(max-height:590px) and (orientation:portrait){

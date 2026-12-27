@@ -10,7 +10,7 @@ const DAY=86_400_000
 const LIFETIME=30*DAY
 const NAMES=1000
 const text={
-  name:'아이디는 2~12자의 한글, 영문, 숫자로 정해 주세요.',
+  name:'아이디는 한글, 영문, 숫자, 밑줄(_), 붙임표(-)로 2~12자를 입력해 주세요.',
   reserved:'쓸 수 없는 아이디입니다.',
   taken:'이미 쓰고 있는 아이디입니다.',
   short:'비밀번호는 8자 이상으로 정해 주세요.',
@@ -106,9 +106,9 @@ export function createAccounts(store,{onLogout=()=>{},cost=standard,clock=Date.n
     // Whoever used this browser before is signed out by it. The same user may
     // still have a match open in another tab, which goes on.
     const before=identify(req)
-    if(before&&before.user.id!==user.id)end(before)
     const token=randomBytes(32).toString('base64url'),now=clock()
-    store.addSession(digest(token),user.id,now+LIFETIME,now)
+    if(!store.addSession(digest(token),user.id,now+LIFETIME,now,sealed))return [{error:text.wrong}]
+    if(before&&before.user.id!==user.id)end(before)
     const known=[...new Set([mark(sealed),...marks(req)])].slice(0,5).join('.')
     return [{user},{'Set-Cookie':[cookie(req,'dmf',token,LIFETIME),cookie(req,'dmf_known',known,365*DAY)]}]
   }

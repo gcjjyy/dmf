@@ -612,6 +612,18 @@ const groups={
     assert.deepEqual([b.now.code,room.result.ending,w.standing(b.who)],['login','left',[1,1]])
   },
 
+  // A second device can hold the lobby while the first one keeps playing.
+  // Resetting the password ends both sessions, including the match.
+  async resetDuringMatch(w){
+    const [a,b]=w.arrive(3,8),room=w.meet(a,b)
+    const view=w.page(w.device(a.who.user),4).open()
+    assert.equal(view.now.match,null)
+    w.store.setPassword(a.who.user.id,'new')
+    w.pass(30_100)
+    assert.deepEqual([view.now.code,room.status,room.result?.ending,w.standing(a.who),w.standing(b.who)],
+      ['login','left','left',[0,1],[1,0]])
+  },
+
   // A match that ends while one page can only poll.
   async polling(w){
     const [a]=w.arrive(3),b=w.page(w.member('Poll'),8),{id}=a.who.user

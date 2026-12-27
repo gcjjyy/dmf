@@ -102,8 +102,8 @@ export function createTraining(a,b,{partner='still',skill=movesOf(b)[0]?.id,plac
   const known=new Set(goals(a).flatMap(({list})=>list.map(({key})=>key)))
   const combos=guide(a).combos.map(({key,steps})=>[key,blowsOf(a,steps)])
   // `met` tells whether what he is doing has reached anybody, every part of it.
-  let s,theirs,was,route,side,met=false,last=0,quiet=0,rested=false
-  let report=null,weighing=null,combo=null,best=null,inputs=[]
+  let s,theirs,was,route,side,met,last,quiet,rested
+  let report,weighing,combo,best=null,inputs
   const land=key=>{if(known.has(key))landed.add(key)}
 
   function start(){
@@ -117,7 +117,11 @@ export function createTraining(a,b,{partner='still',skill=movesOf(b)[0]?.id,plac
       f.gauge=free?gauge.full:0
     })
     theirs=behave(s,partner,skill)
-    was=s.fighters.map(f=>({...f}));route=[];weighing=null
+    // Keep the personal best and completed goals, but start a fresh attempt.
+    was=s.fighters.map(f=>({...f}));route=[];inputs=[]
+    report=weighing=combo=null
+    side=last=quiet=0
+    met=rested=false
     return s
   }
 

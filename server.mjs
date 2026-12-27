@@ -5,7 +5,7 @@ import { version as source } from './tools/version.mjs'
 import { createServer } from 'node:http'
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
+import { compressed } from './tools/compression.mjs'
 
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -29,15 +29,12 @@ const types = {
 
 // Text shrinks to under a third. Fonts and pictures are compressed already.
 const compressible = new Set(['.html', '.css', '.js', '.mjs', '.json', '.svg'])
-const packers = {
-  br: body => brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }),
-  gzip: body => gzipSync(body, { level: 9 }),
-}
 const accepts = (req, name) => (req.headers['accept-encoding'] || '').split(',')
   .some(part => part.split(';', 1)[0].trim() === name && !/;\s*q=0(\.0*)?\s*$/.test(part))
 
 // Keep the current build available during a rebuild. Restart to pick up changes.
 // Requests only look up exact URLs in this table and never access the filesystem.
+const root = join(import.meta.dirname, 'dist')
 const files = new Map()
 function loadBuild(dir, prefix) {
   if (!lstatSync(dir).isDirectory()) throw new Error(`Invalid build directory: ${dir}`)
@@ -50,7 +47,7 @@ function loadBuild(dir, prefix) {
     const body = readFileSync(file)
     const hashed = /^\/assets\/[^/]+-[\w-]{8}\.[\w]+$/.test(url)
     const type = extname(file).toLowerCase()
-    const packed = compressible.has(type) ? Object.entries(packers).map(([name, pack]) => ({ name, body: pack(body) })) : []
+    const packed = compressible.has(type) ? compressed(root, url.slice(1), body) : []
     files.set(url, { packed, body, headers: {
       'Content-Type': types[type] ?? 'application/octet-stream',
       'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
@@ -59,7 +56,7 @@ function loadBuild(dir, prefix) {
     } })
   }
 }
-loadBuild(join(import.meta.dirname, 'dist'), '')
+loadBuild(root, '')
 if (!files.has('/index.html')) throw new Error('Build dist/index.html before starting the server')
 // The rules the pages were built with. A build that is older than the source
 // makes both sides disagree about blows.

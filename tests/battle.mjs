@@ -240,7 +240,11 @@ async function choose(){
   assert.equal(await page.textContent('#name1'),roster[3].name)
   await page.click('#difficulty button:first-child')
   await page.click('#sound')
-  await page.locator('#mixer input').nth(1).fill('25')
+  const volume=page.locator('#mixer input').nth(1)
+  await volume.fill('30')
+  await volume.press('ArrowLeft')
+  assert.equal(await volume.inputValue(),'25','the arrow belongs to the slider')
+  assert.equal(await page.textContent('#name1'),roster[3].name)
   await page.click('#mixer [role=switch]')
   assert.ok(await page.isVisible('#sound.off'))
   await page.reload()
@@ -432,9 +436,18 @@ async function online(){
   await b.reload()
   await fight(b)
   await reads(b,'#linkState',/ms$/)
+  // Coming back from the browser's back/forward cache is not giving up either.
+  const time=await b.textContent('#seconds')
+  await b.evaluate(()=>{
+    for(const name of ['pagehide','pageshow'])dispatchEvent(new PageTransitionEvent(name,{persisted:true}))
+  })
+  assert.ok(await b.isVisible('#hud'))
+  await b.waitForFunction(time=>document.querySelector('#seconds').textContent!==time,time)
+  await reads(b,'#linkState',/ms$/)
   // Leaving is, after a question.
-  await a.click('#exit')
+  await a.dblclick('#exit')
   await reads(a,'#message',/포기/)
+  assert.ok(await a.isVisible('#overlay'),'a second click on Exit must not forfeit the match')
   await a.click('#confirm')
   assert.ok(await a.isVisible('#hud'))
   await a.click('#exit')
@@ -560,6 +573,11 @@ async function late(){
     document.dispatchEvent(new Event('visibilitychange'))
   })
   await reads(a,'#detail',/제때 들어오지 않아/)
+  // The waiting player's old dialog is still open when the next opponent arrives.
+  await a.click('#back')
+  await state(a,names[1],'waiting')
+  await a.click('#start')
+  await Promise.all([fight(a),fight(b)])
   await Promise.all([a,b].map(p=>p.close()))
   console.log('The card gives way to an opponent, a challenge lies above it, a missed match is explained OK')
 }
@@ -641,7 +659,9 @@ async function practice(){
   // The same against a partner who guards, from the starting places again.
   await partner('서서 막기')
   await page.keyboard.press('r')
-  await page.waitForTimeout(300)
+  await page.waitForSelector('#inputs li',{state:'detached'})
+  await says(/상대를 때리면/)
+  await reads(page,'#drill .goals .count',/^1 \//)
   await send('막힘')
   // One who attacks with a move that can be picked. Nobody ever loses here.
   await partner('기술')

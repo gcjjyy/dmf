@@ -203,6 +203,9 @@ header :is(.page-link,.shortcuts,#compare){white-space:nowrap;flex-shrink:0}
 /* Ten arrows beside a name that must stay whole. */
 #motions .long small{font-size:11px;word-spacing:-.14em}
 #motions .special:not([aria-pressed=true]){color:#c5350c;background:#fff6f1;border-color:#ffc2a8}
+@media(min-width:781px) and (max-width:1010px){
+  #motions .special{padding-inline:20px 8px;gap:4px}
+}
 @media(max-width:780px){
   #battle{margin-left:6px}
 }

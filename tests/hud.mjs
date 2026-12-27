@@ -352,10 +352,11 @@ async function card(size,touch){
 async function brief(size){
   const page=await open(size,phone)
   assert.deepEqual(await page.evaluate(async()=>{
-    const {primer,dismiss}=await import('/src/primer.js'),bad=[]
+    const {primer,showControls,dismiss}=await import('/src/primer.js'),bad=[]
     const boxes=query=>[...document.querySelectorAll(query)].filter(el=>el.checkVisibility()).map(el=>[el,el.getBoundingClientRect()])
-    for(let id=1;id<=12;id++){
-      primer(document.body,()=>{},id)
+    for(const review of [false,true])for(let id=1;id<=12;id++){
+      if(review)showControls(document.body,id)
+      else primer(document.body,()=>{},id)
       const keys=boxes('.primer .pad-key')
       for(const [el,r] of boxes('.brief>*')){
         // Slanted corners reach over the edge of a box.
@@ -467,7 +468,7 @@ const parts={
   thumbs:async()=>{for(const size of sizes)if(screens[size].hasTouch)await thumbs(size)},
   card:async()=>{
     await card('390x844',true);await card('1280x720',false)
-    for(const size of ['320x568','375x547','390x664','844x340','667x331','640x304','780x280'])await brief(size)
+    for(const size of ['320x568','375x547','360x610','390x664','430x690','844x340','667x331','640x304','780x280'])await brief(size)
   },gamepad,busy
 }
 try{

@@ -59,7 +59,7 @@ async function service(options){
 
 const rules={
   async names(s){
-    const wrong='아이디는 2~12자의 한글, 영문, 숫자로 정해 주세요.'
+    const wrong='아이디는 한글, 영문, 숫자, 밑줄(_), 붙임표(-)로 2~12자를 입력해 주세요.'
     for(const name of ['a','가','a'.repeat(13),'a b','<b>x</b>','ㅋㅋ','하늘\u200b','🙂🙂','',7,null,undefined,['하늘']]){
       assert.equal((await s.join(name,'long enough')).error,wrong,String(name))
     }
@@ -124,6 +124,31 @@ const rules={
     const {cookie}=await s.login('Ella')
     for(let i=0;i<20;i++){s.shift+=1000;await s.login('Ella')}
     assert.equal((await s.call('me',{},{cookie})).user,null)
+  },
+  async simultaneous(s){
+    const {user:{id}}=await s.join('Eden')
+    // A new session must survive even when its expiry ties an older one.
+    for(let i=20;i>=0;i--)s.store.addSession('tie'+String(i).padStart(2,'0'),id,5000,0)
+    assert.equal(s.store.session('tie00',1)?.user.id,id)
+  },
+  async resetDuringLogin(s){
+    const first=await s.join('Rose'),other=await s.join('Iris')
+    const changed=await seal('replacement',cheap)
+    // The operator resets the password after the login reads it but before
+    // its asynchronous verification finishes.
+    const read=s.store.account
+    s.store.account=key=>{
+      s.store.account=read
+      const found=read(key)
+      queueMicrotask(()=>s.store.setPassword(first.user.id,changed))
+      return found
+    }
+    const late=await s.login('Rose',undefined,other)
+    assert.equal(late.set,null)
+    assert.match(late.error,/맞지 않습니다/)
+    assert.equal((await s.call('me',{},first)).user,null)
+    assert.equal((await s.call('me',{},other)).user.id,other.user.id)
+    assert.equal((await s.login('Rose','replacement')).user.id,first.user.id)
   },
   async signingOut(s){
     const [dora,emil]=await Promise.all([s.join('Dora'),s.join('Emil')]),other=await s.login('Dora')
