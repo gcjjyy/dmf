@@ -226,19 +226,6 @@ const baseParts={hip:hips,torso:makeTorso,head:makeHead,arm:bicep,fore:forearm,t
 const collections=[first,second,third]
 const meshes=new Map()
 
-// A few fighters have a perpetual grin sculpted into the head. Only the
-// portrait camera uses a closed mouth. Never mutate shared combat geometry.
-const focused=new Map()
-export function portraitHead(id,smiling=false){
-  if(smiling||![1,3,4,5,8,12].includes(id))return model(id)[2]
-  if(!focused.has(id)){
-    const b=part()
-    collections[Math.floor((id-1)/4)].costume(id,'head',0,{...b,focused:true})
-    focused.set(id,sculpt(b.end(),'head',id))
-  }
-  return focused.get(id)
-}
-
 function model(id,alt=false){
   const key=alt?-id:id
   if(meshes.has(key))return meshes.get(key)

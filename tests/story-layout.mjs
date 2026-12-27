@@ -27,6 +27,7 @@ try{
           tab.click()
           const bad=[]
           if(tab.getAttribute('aria-pressed')!=='true')bad.push('wrong tab')
+          if(document.querySelector('#itinerary').hidden!==(mode!=='story'))bad.push('wrong itinerary visibility')
           if(mode==='story'){
             if(document.querySelector('.picker-title h1').textContent!=='주인공 선택')bad.push('missing title')
             if(document.querySelector('#choices .p2')||!document.querySelector('#sides').hidden)bad.push('second player')
@@ -34,7 +35,7 @@ try{
             const box=query=>document.querySelector(query).getBoundingClientRect()
             if(box('#label1').left<box('#versus strong').right||box('#label1').right>box('#versus').right)bad.push('chapter label clipped')
           }
-          const buttons=document.querySelectorAll('.modes button,#choices button,#sides button,#difficulty button,#start,#entry .go')
+          const buttons=document.querySelectorAll('.modes button,#choices button,#sides button,#difficulty button,#start,#itinerary,#entry .go')
           for(const el of buttons){
             if(!el.checkVisibility())continue
             const {left,top,right,bottom}=el.getBoundingClientRect(),name=el.id||el.textContent

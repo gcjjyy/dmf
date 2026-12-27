@@ -1,4 +1,4 @@
-import {createElement,Plane,ChevronsRight} from 'lucide'
+import {createElement,Plane,ChevronsRight,Star} from 'lucide'
 import {leg} from './world.js'
 import {make} from './hud.js'
 import {roster} from './roster.js'
@@ -126,7 +126,7 @@ function chart(canvas,{path,from,to}){
 
 // The flight belongs to a chapter. If a challenge arrives meanwhile, cancelling
 // this animation must never bring the old chapter back over an online match.
-export function flight({portrait,arrive,cue}){
+export function flight({arrive,cue}){
   const root=make('section'),canvas=make('canvas'),banner=make('div','departure'),footer=make('div','arrival')
   const skip=make('button','','건너뛰기'),track=make('i','track')
   skip.append(createElement(ChevronsRight,{'aria-hidden':'true'}))
@@ -150,7 +150,7 @@ export function flight({portrait,arrive,cue}){
     close()
     const journey=leg(index),{from,to,km}=journey
     const tag=make('div','flightTag'),route=make('div','flightRoute'),stage=make('div','flightNumber')
-    tag.append(make('strong','','WORLD CIRCUIT'),make('span','',script.story))
+    tag.append(make('strong','','WORLD CIRCUIT'))
     for(const city of [from,to]){
       const stop=make('span'),title=make('b','',city.name)
       if(city===to){
@@ -166,16 +166,19 @@ export function flight({portrait,arrive,cue}){
     for(let n=0;n<count;n++)steps.append(make('i',n===index?'current':n<index?'done':''))
     stage.append(make('strong','',script.round),steps)
     banner.replaceChildren(tag,route,stage)
-    const badge=make('div','rival'),img=make('img'),copy=make('div'),meter=make('div','distance')
-    img.src=portrait(rival);img.alt='';img.style.backgroundColor=roster[rival-1].color
-    copy.append(make('span','',to.country+' · '+to.venue),make('b','',roster[rival-1].name))
-    badge.append(img,copy)
+    const badge=make('div','rival'),goal=make('div','flightGoal'),meter=make('div','distance')
+    const opponent=make('div')
+    opponent.append(make('small','','상대'),make('b','',roster[rival-1].name))
+    badge.append(make('span','',to.country+' · '+to.venue),opponent)
+    const label=make('span')
+    label.append(createElement(Star,{'aria-hidden':'true'}),'도시 도장')
+    goal.append(label,make('b','',to.task))
     // Reserve the distance row before measuring the canvas. An empty row
     // would resize a portrait chart and rebuild its terrain one frame later.
     const distance=make('b','','0 km'),progressBar=make('div','runway')
     progressBar.append(track)
     meter.append(make('span','',roster[hero-1].name+' · '+two(index+1)+' / '+two(count)),distance,progressBar)
-    footer.replaceChildren(badge,meter,skip)
+    footer.replaceChildren(badge,goal,meter,skip)
     root.hidden=false
     skip.focus({preventScroll:true})
     const render=chart(canvas,journey),still=matchMedia('(prefers-reduced-motion: reduce)').matches

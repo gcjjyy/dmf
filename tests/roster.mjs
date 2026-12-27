@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {Scene, Vector3} from 'three'
-import {fighter,portraitHead} from '../src/fighter.js'
+import {fighter} from '../src/fighter.js'
 import {maneuvers, movesFor, pose} from '../src/motion.js'
 import {physique} from '../src/physique.js'
 import {stride} from '../src/arena-motion.js'
@@ -27,11 +27,6 @@ for(const {id,name} of roster){
   heights.push(.915*q.leg+.66*q.spine+.3*q.head)
   rig(pose('idle',1,id),null,view)
   const head=scene.getObjectByName('head').geometry
-  const before=head.attributes.position.array.slice()
-  const closeup=portraitHead(id)
-  assert.ok(closeup.attributes.position.array.every(Number.isFinite))
-  assert.equal(portraitHead(id,true),head)
-  assert.deepEqual(head.attributes.position.array,before,'a portrait changed the combat model of '+name)
   heads.add(head.attributes.position.array.join(","))
   stances.add(JSON.stringify(pose('idle',1,id).rightHand))
   for(const mesh of body){

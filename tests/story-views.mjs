@@ -1,5 +1,5 @@
-// Every flight must lead straight to the matchup. Test the portraits,
-// one-line match background and controls on phones and desktop.
+// Each stage goes straight from the flight to the match. The schedule stays
+// available separately for reviewing stamps and replaying completed stages.
 import {chromium} from 'playwright'
 import {host} from './host.mjs'
 import assert from 'node:assert/strict'
@@ -14,42 +14,42 @@ try{
   await page.evaluate(async()=>{
     await import('/src/battle.css')
     const {storyBook}=await import('/src/story-panel.js')
-    const {chapters,ending}=await import('/src/story-script.js')
-    const book=storyBook({portrait:id=>'/src/portraits/'+id+'.webp',cue:()=>{}})
-    const panel=document.getElementById('storyPanel')
-    const check=document.createElement('canvas')
-    check.width=check.height=32
-    const c=check.getContext('2d',{willReadFrequently:true})
-    const distinct=new Set()
-    function face(selector){
-      const canvas=panel.querySelector(selector+' canvas')
-      c.clearRect(0,0,32,32)
-      c.drawImage(canvas,0,0,32,32)
-      if(c.getImageData(16,10,1,1).data[3]<150)throw Error('missing face '+selector)
-    }
+    const {chapters}=await import('/src/story-script.js')
+    const {tour}=await import('/src/world.js')
+    const {roster}=await import('/src/roster.js')
+    let arrivals=0
+    const book=storyBook({arrive:()=>arrivals++,cue:()=>{}})
+    const sheet=document.getElementById('storyJournal'),trail=sheet.querySelector('.trail')
+    const flight=document.getElementById('flight')
     window.testView=()=>{
       let seen=0
       const bad=[]
-      for(let id=1;id<=12;id++){
+      for(const {id} of roster){
         const route=chapters(id)
         for(let index=0;index<=route.length;index++){
           const done=index===route.length
-          localStorage.setItem('dmf.story.3.'+id+'.1',JSON.stringify({index,cleared:done,line:5,choices:'000'}))
-          book.show(book.read(id,1))
-          if(book.flying===done)throw Error('unexpected flight state')
-          book.land()
-          if(panel.hidden||!panel.classList.contains(done?'champion':'faceoff'))throw Error('missing match card')
-          const script=done?ending(id):route[index]
-          if(panel.querySelector('#storyHeading').textContent!==script.title||
-            panel.querySelector('.summary').textContent!==(done?script.summary:script.stakes))throw Error('wrong matchup')
-          if(panel.querySelector('.answers,.speaker,.dialogue,#storyLog,#storySkip'))throw Error('dialogue left in the circuit')
-          if(panel.querySelectorAll('canvas').length!==(done?1:2))throw Error('wrong number of fighters')
-          face('.lead')
-          if(!index)distinct.add(check.toDataURL())
-          if(!done)face('.guest')
-          const all=panel.querySelectorAll('.summary,.mission,.rules,button,.pairing strong,#storyHeading,#storyScene')
-          for(const el of all){
+          localStorage.setItem('dmf.story.3.'+id+'.1',JSON.stringify({index,cleared:done,stamps:21}))
+          const chapter=book.read(id,1)
+          const before=arrivals
+          book.show(chapter)
+          if(book.flying===done||book.open!==done)throw Error('unexpected flight or results')
+          if(!done){
+            const rival=roster[route[index].rival-1].name
+            if(!flight.querySelector('.rival').textContent.includes(rival)||
+              !flight.textContent.includes(tour[index].task))throw Error('wrong flight details')
+            book.land()
+            book.land()
+            if(arrivals!==before+1||book.flying||book.open)throw Error('expected one match on arrival')
+            book.itinerary(chapter)
+          }else if(arrivals!==before)throw Error('unexpected extra fight')
+          if(document.querySelector('#storyPanel,#flight img,#storyJournal :is(canvas,img,.cast,.pairing,.summary)'))
+            throw Error('unexpected portrait or match card')
+          if(!sheet.open||trail.querySelectorAll('button').length!==index||
+            sheet.classList.contains('champion')!==done)throw Error('incorrect schedule')
+          if(trail.scrollWidth>trail.clientWidth+1)throw Error('schedule too wide')
+          for(const el of sheet.querySelectorAll('h2,.score,button')){
             if(!el.offsetWidth)continue
+            if(trail.contains(el))el.scrollIntoView({block:'nearest'})
             const {left,right,top,bottom}=el.getBoundingClientRect()
             const middle=document.elementFromPoint((left+right)/2,(top+bottom)/2)
             if(left<-.5||top<0||bottom>innerHeight+.5||right>innerWidth+.5||!el.contains(middle)||el.scrollWidth>el.clientWidth+1)
@@ -59,7 +59,6 @@ try{
           book.hide()
         }
       }
-      if(distinct.size!==12)throw Error('repeated character model')
       return {seen,bad}
     }
     await document.fonts.ready

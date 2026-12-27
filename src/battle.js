@@ -3,7 +3,7 @@ import './battle.css'
 import './lobby.css'
 import './guide.css'
 import './training.css'
-import {createElement, Users, Trophy, LogOut, Volume2, VolumeX, Pause, Maximize, Minimize, Bot, Globe, BookOpen, Target, SlidersHorizontal, X, ArrowRight, ArrowLeft, ArrowUp, ArrowDown} from 'lucide'
+import {createElement, Users, Trophy, LogOut, Volume2, VolumeX, Pause, Maximize, Minimize, Bot, Globe, BookOpen, MapPin, Target, SlidersHorizontal, X, ArrowRight, ArrowLeft, ArrowUp, ArrowDown} from 'lucide'
 import {arena} from './arena.js'
 import {createMatch,stepMatch} from './combat.js'
 import {cpuInput} from './cpu.js'
@@ -26,7 +26,7 @@ import {track,challenge} from './world.js'
 import {storyBook} from './story-panel.js'
 
 const $=id=>document.getElementById(id)
-const icons={Users,Trophy,LogOut,Volume2,VolumeX,Pause,Maximize,Minimize,Bot,Globe,BookOpen,Target,SlidersHorizontal,X,ArrowRight,ArrowLeft,ArrowUp,ArrowDown}
+const icons={Users,Trophy,LogOut,Volume2,VolumeX,Pause,Maximize,Minimize,Bot,Globe,BookOpen,MapPin,Target,SlidersHorizontal,X,ArrowRight,ArrowLeft,ArrowUp,ArrowDown}
 const icon=name=>createElement(icons[name],{'aria-hidden':'true'})
 document.querySelectorAll('[data-icon]').forEach(el=>el.replaceWith(icon(el.dataset.icon)))
 const press=(element,value)=>element.setAttribute('aria-pressed',value)
@@ -51,7 +51,7 @@ const touch=matchMedia('(pointer:coarse)')
 // Only online matches need an account.
 const ways=['online','cpu','training','story']
 let way=storyLink?'story':'online',picker=0,mode='lobby',seat=0
-const book=storyBook({portrait,back:lobby,go:playChapter,cue,visit:openChapter})
+const book=storyBook({back:lobby,arrive:playChapter,cue,visit:openChapter})
 let chapter=null
 const localFight=mode=>mode==='cpu'||mode==='story'||mode==='training'
 let difficulty=[0,1,2].includes(saved.difficulty)?saved.difficulty:1
@@ -103,15 +103,16 @@ function updatePicker(){
   $('picker').dataset.way=way
   document.querySelector('.picker-title h1').textContent=story?'주인공 선택':'캐릭터 선택'
   $('sides').hidden=online||story
+  $('itinerary').hidden=!story
   $('p2').textContent=rival
   press($('p1'),picker===0);press($('p2'),picker===1)
   levels.forEach((button,i)=>press(button,i===difficulty))
   $('difficulty').hidden=way!=='cpu'&&!story
   people.show(online)
   updateStart()
-  card(0,'1P',name(picks[0]),story?chapter.script.story:roster[picks[0]-1].style)
+  card(0,story&&chapter.done?'우승':'1P',name(picks[0]),roster[picks[0]-1].style)
   if(online)card(1,'ONLINE',people.state==='waiting'?'상대 찾는 중':'도전자','온라인 상대')
-  else if(story)card(1,chapter.label,name(chapter.rival),chapter.place.name+' · '+chapter.script.title)
+  else if(story)card(1,chapter.label,name(chapter.rival),chapter.place.name+' · '+chapter.place.venue)
   else card(1,rival,name(picks[1]),roster[picks[1]-1].style)
   selectors.forEach((button,i)=>{
     const me=picks[0]===i+1,them=!online&&!story&&picks[1]===i+1
@@ -131,6 +132,7 @@ function updatePicker(){
 }
 $('p1').onclick=()=>{picker=0;updatePicker()}
 $('p2').onclick=()=>{picker=1;updatePicker()}
+$('itinerary').onclick=()=>book.itinerary(chapter)
 for(const id of ways)$(id).onclick=()=>{way=id;picker=0;updatePicker()}
 window.addEventListener('storage',e=>{
   if(mode==='lobby'&&way==='story'&&(!e.key||e.key.startsWith('dmf.story.')))updatePicker()
@@ -188,7 +190,7 @@ function close(){
 }
 function setMode(next){
   const idle=next==='lobby',local=localFight(next)
-  if(mode==='chapter')book.hide()
+  if(mode==='chapter'||book.open)book.hide()
   if(mode==='guide'&&next!=='guide')guide.close()
   if(mode==='training'&&next!=='training')room.end()
   mode=next
@@ -215,7 +217,7 @@ function setMode(next){
 function linkState(text=''){
   if(mode!=='online'&&people.state==='waiting'&&!(mode==='lobby'&&way==='online'))
     text='상대 찾는 중 '+clock(people.waited)
-  else if(mode==='story')text=chapter.place.name+' · '+chapter.script.round
+  else if(mode==='story')text=chapter.place.name+' · '+chapter.label
   $('linkState').textContent=text
   $('linkState').hidden=!text
 }
@@ -246,11 +248,6 @@ function openChapter(revisit){
   book.show(chapter)
 }
 function playChapter(){
-  if(book.flying)return book.land()
-  if(chapter.done){
-    book.restart(chapter)
-    return openChapter()
-  }
   primer(document.body,beginStoryFight,chapter.hero)
 }
 function beginStoryFight(){
@@ -391,7 +388,7 @@ function resume(){
   paused=false;last=0;close()
 }
 function pause(){
-  if(mode==='chapter'&&book.closeItinerary())return
+  if(book.open)return book.closeItinerary()
   if(mode==='guide'||mode==='chapter')return lobby()
   if(finished)return performance.now()-opened>400&&$('back').click()
   if(mode==='online'&&network)return quit()
@@ -460,7 +457,7 @@ function reach(button){
 }
 function walk(across,down){
   const at=document.activeElement,grid=$('choices')
-  const rows=[document.querySelector('.modes'),$('sides'),grid,$('difficulty'),$('start')].filter(row=>row.offsetWidth)
+  const rows=[document.querySelector('.modes'),$('sides'),$('itinerary'),grid,$('difficulty'),$('start')].filter(row=>row.offsetWidth)
   const row=at===reached&&rows.find(row=>row.contains(at))||grid
   let next
   if(row===grid)next=selectors[picks[picker]-1+(across||down*getComputedStyle(grid).gridTemplateColumns.split(' ').length)]
@@ -488,15 +485,13 @@ document.addEventListener('keydown',e=>{
     else if(at===document.body&&e.key==='Enter')answers[chosen]?.click()
     else return
     e.preventDefault()
-  }else if(mode==='chapter'&&!at.closest('header,#invite')){
-    if(book.flying){
-      if(e.key==='Enter'||e.code==='Space'){
-        e.preventDefault()
-        if(!e.repeat)book.land()
-      }
-      return
-    }
+  }else if(book.open){
     book.keydown(e,arrow)
+  }else if(mode==='chapter'&&book.flying&&!at.closest('header,#invite')){
+    if(e.key==='Enter'||e.code==='Space'){
+      e.preventDefault()
+      if(!e.repeat)book.land()
+    }
   }else if(mode==='lobby'&&!$('profile').open&&!at.closest('#people,#entry,#invite')){
     if(arrow){
       e.preventDefault()

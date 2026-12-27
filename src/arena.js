@@ -295,7 +295,7 @@ export function arena(canvas){
   function draw(state,elapsed){
     const {fighters:[a,b],tick,phase}=state,aspect=w/h,quiet=!!calm?.matches
     decorate(state)
-    // The matchup and champion screens draw their own 3D close-ups.
+    // During a flight or a tournament result, only the venue is needed.
     if(state.backdropOnly){
       const k=canvas.height/540
       c.setTransform(k,0,0,k,canvas.width/2,0)

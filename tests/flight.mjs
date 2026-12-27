@@ -5,6 +5,7 @@ import {chromium} from 'playwright'
 import {host} from './host.mjs'
 import {leg,tour} from '../src/world.js'
 import {chapters} from '../src/story-script.js'
+import {roster} from '../src/roster.js'
 
 const app=await host()
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--disable-gpu','--disable-webgl']})
@@ -24,7 +25,7 @@ try{
     window.requestAnimationFrame=fn=>{frames.set(++sequence,fn);return sequence}
     window.cancelAnimationFrame=id=>frames.delete(id)
     const events=[]
-    const trip=flight({portrait:id=>'/src/portraits/'+id+'.webp',cue:name=>events.push(name),arrive:()=>events.push('arrive')})
+    const trip=flight({cue:name=>events.push(name),arrive:()=>events.push('arrive')})
     const canvas=document.querySelector('#flight canvas')
     const root=document.querySelector('#flight')
     window.openTrip=index=>{
@@ -39,8 +40,14 @@ try{
       }
       return {
         events,active:trip.active,frames:frames.size,
+        origin:root.querySelector('.flightRoute b').textContent,
         city:document.querySelector('#destination').textContent,
         round:document.querySelector('.flightNumber strong').textContent,
+        venue:root.querySelector('.rival span').textContent,
+        rival:root.querySelector('.rival b').textContent,
+        task:root.querySelector('.flightGoal b').textContent,
+        star:!!root.querySelector('.flightGoal svg'),
+        hasIntro:!!root.querySelector('img,.flightTag span'),
         km:document.querySelector('#flight .distance b').textContent,
         fits:root.clientWidth===root.scrollWidth&&root.clientHeight===root.scrollHeight&&
           canvas.clientHeight>=125&&canvas.width===canvas.clientWidth*2&&document.activeElement.id==='land'
@@ -56,13 +63,19 @@ try{
   const step=time=>page.evaluate(ms=>window.atTime(ms),time)
   const open=index=>page.evaluate(i=>window.openTrip(i),index)
   const snapshot=()=>page.evaluate(()=>window.snapshot())
-  for(const [width,height] of [[1280,780],[320,568],[390,844],[568,320],[844,390]]){
+  for(const [width,height] of [[1280,780],[768,1024],[320,568],[390,844],[480,320],[568,320],[844,390]]){
     await page.setViewportSize({width,height})
     for(const [i,city] of tour.entries()){
       await open(i)
       const start=await step(0)
+      assert.equal(start.origin,leg(i).from.name)
       assert.equal(start.city,city.name)
       assert.equal(start.round,route[i].round)
+      assert.equal(start.venue,city.country+' · '+city.venue)
+      assert.equal(start.rival,roster[route[i].rival-1].name)
+      assert.equal(start.task,city.task)
+      assert.ok(start.star)
+      assert.ok(!start.hasIntro)
       assert.equal(start.km,'0 km')
       const midway=await step(1555)
       assert.ok(midway.fits,city.id+' at '+width+'×'+height)
