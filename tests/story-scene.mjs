@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
+import {existsSync,readdirSync} from 'node:fs'
 import {test} from 'node:test'
 import {roster} from '../src/roster.js'
 import {chapters} from '../src/story-script.js'
 import {bout} from '../src/story-lines.js'
-import {face,moods} from '../src/story-faces.js'
 import {standoff} from '../src/story-clash.js'
+
+const moods=['glare','fury','beaten']
+const painted=new URL('../src/story-faces/',import.meta.url)
 
 test('all 72 bouts have a grudge, six lines and words for either end',()=>{
   const said=new Set()
@@ -36,18 +39,11 @@ test('the grudge names somebody who is in the bout',()=>{
   })
 })
 
-test('every portrait can be drawn in every mood, with shapes of its own',()=>{
-  for(const {id} of roster){
-    const drawn=moods.map(mood=>face(id,mood))
-    assert.equal(new Set(drawn).size,3)
-    for(const svg of drawn){
-      assert.doesNotMatch(svg,/NaN|undefined|Infinity|<image|href/)
-      const ids=[...svg.matchAll(/<clipPath id="(\w+)"/g)].map(m=>m[1])
-      assert.equal(new Set(ids).size,ids.length)
-      for(const [,id] of svg.matchAll(/url\(#(\w+)\)/g))assert.ok(ids.includes(id))
-    }
-  }
-  assert.throws(()=>face(13),RangeError)
+test('every fighter is painted in every mood',()=>{
+  for(const {id} of roster)for(const mood of moods)assert.ok(existsSync(new URL(id+'-'+mood+'.webp',painted)),id+' '+mood)
+  // The eyes that open for the final only.
+  for(const mood of ['glare','fury'])assert.ok(existsSync(new URL('1b-'+mood+'.webp',painted)))
+  assert.equal(readdirSync(painted).length,38)
 })
 
 test('before each bout the first blow is blocked and the rush ends in a hit',()=>{

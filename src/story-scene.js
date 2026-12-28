@@ -4,7 +4,8 @@ import './story-scene.css'
 import {createElement,ChevronsRight} from 'lucide'
 import {calm,make} from './hud.js'
 import {roster} from './roster.js'
-import {face} from './story-faces.js'
+
+const paintings=import.meta.glob('./story-faces/*.webp',{eager:true,import:'default'})
 
 // Milliseconds per letter, and how long a new line cannot be waved away.
 const pace=24,settle=180
@@ -22,13 +23,23 @@ export function storyScene(container){
   root.append(grudge,...busts,speech,skip)
   container.append(root,flash)
   flash.onanimationend=()=>{flash.hidden=true}
-  let lines=[],at=0,ids=[1,2],done=null,typing=0,born=0,shown=['','']
+  let lines=[],at=0,ids=[1,2],done=null,typing=0,born=0,cast=''
 
   function draw(seat,mood,awake){
-    const key=[ids[seat],mood,awake].join()
-    if(shown[seat]===key)return
-    shown[seat]=key
-    busts[seat].innerHTML=face(ids[seat],mood,{awake})
+    const name=ids[seat]+(awake&&ids[seat]===1?'b':'')+'-'+mood
+    for(const img of busts[seat].children)img.hidden=img.dataset.face!==name
+  }
+  // All faces of the two are fetched before they speak, so none comes late.
+  function prepare(...pair){
+    if(cast===pair.join())return
+    cast=pair.join();ids=pair
+    busts.forEach((bust,i)=>bust.replaceChildren(...Object.entries(paintings)
+      .map(([path,src])=>[path.slice(14,-5),src]).filter(([name])=>parseInt(name)===pair[i])
+      .map(([name,src])=>{
+        const img=make('img')
+        img.alt='';img.draggable=false;img.dataset.face=name;img.src=src;img.hidden=true
+        return img
+      })))
   }
   function finishLine(){
     cancelAnimationFrame(typing);typing=0
@@ -80,6 +91,7 @@ export function storyScene(container){
   skip.onclick=e=>{e.stopPropagation();end()}
   root.onclick=next
   return {
+    prepare,
     // The old score between the two, while the rival is already striking.
     announce({grudge:text,premise},skipped){
       close()
@@ -90,7 +102,7 @@ export function storyScene(container){
     },
     play(hero,rival,next,then){
       close()
-      ids=[hero,rival];shown=['','']
+      prepare(hero,rival)
       lines=next;at=0;done=then
       root.className='talking'
       root.hidden=false

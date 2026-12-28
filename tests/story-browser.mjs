@@ -34,7 +34,8 @@ async function hear(page,lines,read){
   for(const {text,seat} of lines){
     await page.waitForFunction(text=>document.querySelector('#storyScene .speech p')?.textContent===text,text)
     assert.equal(await scene.getAttribute('data-seat'),String(seat))
-    assert.equal(await scene.locator('.bust svg').count(),2)
+    assert.equal(await scene.locator('.bust img:visible').count(),2)
+    assert.ok(await scene.locator('.bust img').evaluateAll(all=>all.every(img=>img.complete&&img.naturalWidth)))
     if(!await page.locator('#storyScene.ready').count())await page.keyboard.press('Enter')
     await page.waitForSelector('#storyScene.ready')
     await page.waitForTimeout(220)

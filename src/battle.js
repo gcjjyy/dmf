@@ -251,6 +251,7 @@ function openChapter(revisit){
   match.city=chapter.place.id
   match.backdropOnly=true
   setMode('chapter')
+  talk.prepare(chapter.hero,chapter.rival)
   book.show(chapter)
 }
 function playChapter(){

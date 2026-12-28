@@ -7,12 +7,12 @@
 #storyScene .grudge{position:absolute;inset:auto 0 9cqh;padding:1.1em 1.4em 1em;text-align:center;display:grid;gap:.35em;word-break:keep-all;text-wrap:balance;background:linear-gradient(transparent,#07050fd9 42%);font-size:clamp(15px,min(2.5cqw,4.6cqh),30px);text-shadow:0 2px 6px #000}
 #storyScene .grudge small{font-size:.72em;font-weight:640;color:#ffb27d}
 #storyScene .grudge strong{font-weight:860;letter-spacing:-.05em}
-#storyScene .bust{position:absolute;bottom:13cqh;left:0;height:min(76cqh,68cqw);aspect-ratio:400/452;transform-origin:50% 100%;transition:transform .16s,filter .16s;filter:brightness(.42) saturate(.7);transform:translateX(-7%) scale(.9)}
-#storyScene .bust svg{width:100%;height:100%;overflow:visible}
-#storyScene .rival{left:auto;right:0;transform:translateX(7%) scale(.9)}
-#storyScene .rival svg{transform:scaleX(-1)}
+#storyScene .bust{position:absolute;bottom:9cqh;left:0;height:min(85cqh,80cqw);transform-origin:0 100%;transition:transform .16s,filter .16s;filter:brightness(.4) saturate(.7);transform:scale(.88)}
+#storyScene .bust img{display:block;height:100%;width:auto}
+#storyScene .rival{left:auto;right:0;transform-origin:100% 100%}
+#storyScene .rival img{transform:scaleX(-1)}
 #storyScene .speaks{z-index:1;filter:drop-shadow(0 0 14px #000a);transform:none;animation:story-step .2s ease-out}
-#storyScene.loud .speaks{transform:scale(1.12);animation:story-roar .34s linear}
+#storyScene.loud .speaks{transform:scale(1.06);animation:story-roar .34s linear}
 #storyScene .speech{position:absolute;z-index:2;inset:auto 0 0;margin:0 auto;min-height:20cqh;padding:1em max(1.5em,calc(50cqw - 21em)) 1em;background:linear-gradient(100deg,#0d0a1c,#191430);border-top:3px solid #ff552e;font-size:clamp(16px,min(2.5cqw,4.5cqh),29px)}
 #storyScene[data-seat='1'] .speech{border-color:#48dfff}
 #storyScene .speech b{position:absolute;left:1.1em;bottom:100%;padding:.2em .9em .22em;font-size:.86em;font-weight:880;background:#0d0a1c;border-left:.35em solid var(--tone);transform:skewX(-8deg)}
@@ -26,12 +26,12 @@
 #storyScene.opening #skipScene{top:calc(9cqh + 10px)}
 .clash{position:absolute;inset:0;z-index:7;pointer-events:none;background:#fff;animation:story-clash .42s ease-out forwards}
 @keyframes story-step{from{transform:translateX(-4%) scale(.94)}}
-@keyframes story-roar{0%{transform:scale(1.26)}20%{transform:translate(2.4%,1%) scale(1.15)}40%{transform:translate(-2%,0) scale(1.14)}60%{transform:translate(1.4%,.6%) scale(1.13)}80%{transform:translate(-.8%,0) scale(1.12)}}
+@keyframes story-roar{0%{transform:scale(1.17)}20%{transform:translate(1.6%,1%) scale(1.09)}40%{transform:translate(-1.6%,0) scale(1.08)}60%{transform:translate(1%,.6%) scale(1.07)}80%{transform:translate(-.6%,0) scale(1.06)}}
 @keyframes story-more{to{transform:translateY(.3em)}}
 @keyframes story-clash{to{opacity:0}}
 /* Upright phones: the faces stand on the words instead of behind them. */
 @container (max-aspect-ratio:1/1){
-  #storyScene .bust{bottom:24cqh;height:min(50cqh,82cqw)}
+  #storyScene .bust{bottom:20cqh;height:min(62cqh,112cqw)}
   #storyScene .speech{min-height:24cqh;font-size:clamp(16px,4.7cqw,27px)}
 }
 @media(prefers-reduced-motion:reduce){#storyScene :is(.bust,.more){animation:none!important;transition:none}}
