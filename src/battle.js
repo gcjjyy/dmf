@@ -24,6 +24,9 @@ import {createGuidePanel} from './guide-panel.js'
 import {createTrainingPanel} from './training-panel.js'
 import {track,challenge} from './world.js'
 import {storyBook} from './story-panel.js'
+import {storyScene} from './story-scene.js'
+import {standoff} from './story-clash.js'
+import {bout} from './story-lines.js'
 
 const $=id=>document.getElementById(id)
 const icons={Users,Trophy,LogOut,Volume2,VolumeX,Pause,Maximize,Minimize,Bot,Globe,BookOpen,MapPin,Target,SlidersHorizontal,X,ArrowRight,ArrowLeft,ArrowUp,ArrowDown}
@@ -52,7 +55,8 @@ const touch=matchMedia('(pointer:coarse)')
 const ways=['online','cpu','training','story']
 let way=storyLink?'story':'online',picker=0,mode='lobby',seat=0
 const book=storyBook({back:lobby,arrive:playChapter,cue,visit:openChapter})
-let chapter=null
+const talk=storyScene($('arena').parentElement)
+let chapter=null,act=null
 const localFight=mode=>mode==='cpu'||mode==='story'||mode==='training'
 let difficulty=[0,1,2].includes(saved.difficulty)?saved.difficulty:1
 let match,net,paused=false,network=null,joined=false,queued=false,heard=0,silent=false,finished=false,players=null,labels=[],opened=0
@@ -146,7 +150,7 @@ function updateHUD(s){
   view.veil(stage.jumpers())
 }
 const pad=controls({
-  blocked:()=>mode==='lobby'||mode==='guide'||mode==='chapter'||finished||paused||!$('overlay').hidden,
+  blocked:()=>mode==='lobby'||mode==='guide'||mode==='chapter'||mode==='scene'||finished||paused||!$('overlay').hidden,
   changed:mask=>{if(mode==='online'&&net)present.press(mask,net.input,performance.now())},
   pause,
   // In a menu the gamepad does what the arrow keys, Enter and Escape do.
@@ -183,7 +187,7 @@ function dialog(tag,title,desc,yes,callback,back='캐릭터 선택'){
 // The words a move throws on the stage are drawn letter by letter. Ask for their font
 // before the fight needs it.
 const letters=()=>typeset(match.fighters.flatMap(({id})=>wordsOf(id)))
-const looks={lobby:'lobby',guide:'studying',training:'playing drilling',chapter:'playing reading'}
+const looks={lobby:'lobby',guide:'studying',training:'playing drilling',chapter:'playing reading',scene:'playing'}
 function close(){
   $('overlay').hidden=true
   $('pad').inert=false
@@ -191,6 +195,8 @@ function close(){
 function setMode(next){
   const idle=next==='lobby',local=localFight(next)
   if(mode==='chapter'||book.open)book.hide()
+  talk.close()
+  if(next!=='scene')act=null
   if(mode==='guide'&&next!=='guide')guide.close()
   if(mode==='training'&&next!=='training')room.end()
   mode=next
@@ -198,7 +204,7 @@ function setMode(next){
   document.body.className=(looks[next]||'playing')+(document.body.classList.contains('immersive')?' immersive':'')
   for(const k of ['picker','gallery','ranks','study','movesInfo','versus'])$(k).hidden=!idle
   $('exit').hidden=idle
-  $('hud').hidden=$('pad').hidden=idle||next==='guide'||next==='chapter'
+  $('hud').hidden=$('pad').hidden=idle||next==='guide'||next==='chapter'||next==='scene'
   $('guide').hidden=next!=='guide'
   $('drill').hidden=$('drillToggle').hidden=next!=='training'
   $('pause').hidden=!local
@@ -208,7 +214,7 @@ function setMode(next){
   labels=next==='online'?players.map(p=>p.name):['1P',next==='cpu'||next==='story'?'CPU':'상대']
   finished=paused=false
   last=0;pace=pacer();before=null
-  people.solo(local||next==='chapter')
+  people.solo(local||next==='chapter'||next==='scene')
   linkState()
   release()
 }
@@ -217,7 +223,7 @@ function setMode(next){
 function linkState(text=''){
   if(mode!=='online'&&people.state==='waiting'&&!(mode==='lobby'&&way==='online'))
     text='상대 찾는 중 '+clock(people.waited)
-  else if(mode==='story')text=chapter.place.name+' · '+chapter.label
+  else if(mode==='story'||mode==='scene')text=chapter.place.name+' · '+chapter.label
   $('linkState').textContent=text
   $('linkState').hidden=!text
 }
@@ -248,7 +254,36 @@ function openChapter(revisit){
   book.show(chapter)
 }
 function playChapter(){
-  primer(document.body,beginStoryFight,chapter.hero)
+  primer(document.body,openScene,chapter.hero)
+}
+// The rival strikes, both have their say, and the match begins with the blow in
+// which they meet. A second try goes straight to the match.
+function openScene(){
+  const setup=standoff(chapter.hero,chapter.rival)
+  match=setup.match
+  match.hour=chapter.hour
+  match.city=chapter.place.id
+  setMode('scene')
+  act=setup
+  letters()
+  talk.announce(bout(chapter.hero,chapter.index),()=>act?.rush())
+}
+function playScene(dt){
+  for(let n=pace.ticks(dt);n&&act.phase!=='met';n--){
+    before=keep(match)
+    act.step()
+  }
+  stage.show(tween(before,match,pace.share),dt)
+  listen(match,{seat})
+  if(act.phase==='met'){
+    talk.flash()
+    beginStoryFight()
+    // They are at it already, nobody walks in again.
+    match.timer=42
+  }else if(act.ready&&!act.spoken){
+    act.spoken=true
+    talk.play(chapter.hero,chapter.rival,bout(chapter.hero,chapter.index).talk,()=>act?.rush())
+  }
 }
 function beginStoryFight(){
   match=createMatch(chapter.hero,chapter.rival)
@@ -313,8 +348,12 @@ function finish(s,result){
       if(earned)lines.push('★ '+chapter.place.name+' 도장 획득')
       if(!book.persistent)lines.push('이 페이지를 닫으면 진행 상황이 사라집니다.')
     }
-    return dialog(chapter.place.name+'  /  '+chapter.label,even?'무승부':won?'승리':'패배',lines.join('\n\n'),
-      action,won?()=>openChapter():beginStoryFight)
+    const tell=()=>dialog(chapter.place.name+'  /  '+chapter.label,even?'무승부':won?'승리':'패배',lines.join('\n\n'),
+      action,won?()=>openChapter():()=>beginStoryFight())
+    if(even)return tell()
+    release()
+    $('pad').inert=true
+    return talk.play(chapter.hero,chapter.rival,bout(chapter.hero,chapter.index)[won?'won':'lost'],tell)
   }
   if(mine.best>1)lines.push('최다 콤보 '+mine.best+'타 · 최대 피해 '+mine.peak)
   if(result)lines.push(even?'비긴 대전은 전적에 남지 않습니다.':'내 전적 '+record(result.totals[seat]))
@@ -389,7 +428,8 @@ function resume(){
 }
 function pause(){
   if(book.open)return book.closeItinerary()
-  if(mode==='guide'||mode==='chapter')return lobby()
+  if(mode==='guide'||mode==='chapter'||mode==='scene')return lobby()
+  if(talk.open)return talk.skip()
   if(finished)return performance.now()-opened>400&&$('back').click()
   if(mode==='online'&&network)return quit()
   if(!localFight(mode))return
@@ -487,6 +527,11 @@ document.addEventListener('keydown',e=>{
     e.preventDefault()
   }else if(book.open){
     book.keydown(e,arrow)
+  }else if(talk.open&&!at.closest('header,#invite,#skipScene')){
+    if(e.key==='Enter'||e.code==='Space'){
+      e.preventDefault()
+      if(!e.repeat)talk.next()
+    }
   }else if(mode==='chapter'&&book.flying&&!at.closest('header,#invite')){
     if(e.key==='Enter'||e.code==='Space'){
       e.preventDefault()
@@ -548,6 +593,8 @@ function animate(now){
     }
     stage.show(match,dt)
     listen(match)
+  }else if(mode==='scene'){
+    playScene(dt)
   }else if(mode==='guide'){
     stage.show(guide.step(dt),dt)
   }else if(localFight(mode)){

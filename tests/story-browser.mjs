@@ -6,6 +6,7 @@ import {host,patience} from './host.mjs'
 import {roster} from '../src/roster.js'
 import {chapters} from '../src/story-script.js'
 import {tour} from '../src/world.js'
+import {bout} from '../src/story-lines.js'
 
 const own=await host()
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--disable-webgl','--disable-gpu']})
@@ -21,7 +22,26 @@ async function journal(page,completed){
   assert.equal(await page.locator('#storyPanel,#storyLog,#storyAuto,#storySkip,#flightReplay,#resumeStory').count(),0)
   assert.ok(!await page.isVisible('#flight'))
 }
-async function fly(page,hero,index,{skip='click',first=false}={}){
+// Either read every line of a scene or leave it at once.
+async function hear(page,lines,read){
+  const scene=page.locator('#storyScene.talking')
+  await scene.waitFor()
+  if(!read){
+    // On its way out it may already be gone.
+    await page.locator('#skipScene').dispatchEvent('click')
+    return
+  }
+  for(const {text,seat} of lines){
+    await page.waitForFunction(text=>document.querySelector('#storyScene .speech p')?.textContent===text,text)
+    assert.equal(await scene.getAttribute('data-seat'),String(seat))
+    assert.equal(await scene.locator('.bust svg').count(),2)
+    if(!await page.locator('#storyScene.ready').count())await page.keyboard.press('Enter')
+    await page.waitForSelector('#storyScene.ready')
+    await page.waitForTimeout(220)
+    await page.keyboard.press('Enter')
+  }
+}
+async function fly(page,hero,index,{skip='click',first=false,read=false}={}){
   const city=tour[index],{rival}=chapters(hero)[index],name=roster[rival-1].name
   const map=page.locator('#flight')
   await map.waitFor()
@@ -42,8 +62,12 @@ async function fly(page,hero,index,{skip='click',first=false}={}){
     if(skip==='tap')await page.tap('.primer button')
     else await page.keyboard.press('Space')
   }
+  await page.waitForSelector('#storyScene.opening')
+  assert.ok((await page.textContent('#storyScene .grudge')).includes(bout(hero,index).grudge))
+  assert.ok(!await page.isVisible('#hud'))
+  await hear(page,bout(hero,index).talk,read)
   await page.waitForSelector('#hud')
-  assert.equal(await page.locator('#storyPanel,#flight:visible,.primer,#storyJournal[open]').count(),0)
+  assert.equal(await page.locator('#storyScene:visible,#storyPanel,#flight:visible,.primer,#storyJournal[open]').count(),0)
   // The match updates names on the first rendered frame after revealing HUD.
   await page.waitForFunction(rival=>document.querySelector('#fighter1 .names b')?.textContent===rival,name)
   return name
@@ -78,10 +102,13 @@ try{
     assert.equal((await saved()).index,6)
     for(const [i,city] of tour.entries())assert.ok((await stops.nth(i).textContent()).includes(city.name))
   }
-  const result=async winner=>{
+  const result=async(winner,index=0,read=false)=>{
     await page.waitForSelector('#hud')
     await page.evaluate(w=>window.lastSecond(w),winner)
+    // Nobody has the last word after a draw.
+    if(winner>=0)await hear(page,bout(8,index)[winner?'lost':'won'],read)
     await page.waitForSelector('#overlay')
+    assert.ok(!await page.isVisible('#storyScene'))
     assert.equal(await text('message'),['무승부','승리','패배'][1+winner])
     assert.doesNotMatch(await text('detail'),/[“”]/)
   }
@@ -99,7 +126,7 @@ try{
   await page.keyboard.press('Escape')
   await page.waitForSelector('#storyJournal',{state:'hidden'})
   await page.locator('#choices button').nth(7).press('Enter')
-  assert.equal(await fly(page,8,0,{skip:'auto',first:true}),rival)
+  assert.equal(await fly(page,8,0,{skip:'auto',first:true,read:true}),rival)
   await page.waitForFunction(()=>document.querySelector('#callout').hidden&&document.querySelector('#seconds').textContent!=='60')
   await page.keyboard.press('Escape')
   assert.equal(await text('message'),'일시 정지')
@@ -107,12 +134,12 @@ try{
   await click('start')
   await fly(page,8,0,{skip:'enter'})
   for(const outcome of [1,-1]){
-    await result(outcome)
+    await result(outcome,0,true)
     assert.equal(await text('confirm'),'다시 도전')
     assert.equal((await saved())?.index??0,0)
     await click('confirm')
   }
-  await result(0)
+  await result(0,0,true)
   assert.equal(await text('confirm'),'다음 도시')
   assert.equal((await saved()).index,1)
   await click('back')
@@ -140,7 +167,7 @@ try{
   const opponents=new Set([rival])
   for(let i=1;i<tour.length;i++){
     opponents.add(await fly(page,8,i))
-    await result(0)
+    await result(0,i)
     assert.equal(await text('confirm'),i===5?'우승 기록':'다음 도시')
     assert.equal((await saved()).index,i+1)
     if(i===3){
@@ -234,7 +261,7 @@ try{
     await returning.close()
   }
   assert.deepEqual(errors,[])
-  console.log('Story flights directly to matches, retries, six wins, lobby visits, legacy saves and restart OK')
+  console.log('Story flights, scenes before and after the matches, retries, six wins, lobby visits, legacy saves and restart OK')
 }finally{
   await browser.close()
   await own.close()

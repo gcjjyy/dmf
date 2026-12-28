@@ -1,0 +1,37 @@
+#storyScene{position:absolute;inset:0;z-index:6;overflow:hidden;container-type:size;cursor:pointer;color:#fff}
+#storyScene.talking{background:linear-gradient(#0a071800 30%,#0a0718d9 92%)}
+#storyScene.opening :is(.bust,.speech),#storyScene.talking .grudge{display:none}
+/* Black bars and one sentence: why the two are here. */
+#storyScene.opening:before,#storyScene.opening:after{content:'';position:absolute;inset:0 0 auto;height:9cqh;background:#07050f}
+#storyScene.opening:after{inset:auto 0 0}
+#storyScene .grudge{position:absolute;inset:auto 0 9cqh;padding:1.1em 1.4em 1em;text-align:center;display:grid;gap:.35em;word-break:keep-all;text-wrap:balance;background:linear-gradient(transparent,#07050fd9 42%);font-size:clamp(15px,min(2.5cqw,4.6cqh),30px);text-shadow:0 2px 6px #000}
+#storyScene .grudge small{font-size:.72em;font-weight:640;color:#ffb27d}
+#storyScene .grudge strong{font-weight:860;letter-spacing:-.05em}
+#storyScene .bust{position:absolute;bottom:13cqh;left:0;height:min(76cqh,68cqw);aspect-ratio:400/452;transform-origin:50% 100%;transition:transform .16s,filter .16s;filter:brightness(.42) saturate(.7);transform:translateX(-7%) scale(.9)}
+#storyScene .bust svg{width:100%;height:100%;overflow:visible}
+#storyScene .rival{left:auto;right:0;transform:translateX(7%) scale(.9)}
+#storyScene .rival svg{transform:scaleX(-1)}
+#storyScene .speaks{z-index:1;filter:drop-shadow(0 0 14px #000a);transform:none;animation:story-step .2s ease-out}
+#storyScene.loud .speaks{transform:scale(1.12);animation:story-roar .34s linear}
+#storyScene .speech{position:absolute;z-index:2;inset:auto 0 0;margin:0 auto;min-height:20cqh;padding:1em max(1.5em,calc(50cqw - 21em)) 1em;background:linear-gradient(100deg,#0d0a1c,#191430);border-top:3px solid #ff552e;font-size:clamp(16px,min(2.5cqw,4.5cqh),29px)}
+#storyScene[data-seat='1'] .speech{border-color:#48dfff}
+#storyScene .speech b{position:absolute;left:1.1em;bottom:100%;padding:.2em .9em .22em;font-size:.86em;font-weight:880;background:#0d0a1c;border-left:.35em solid var(--tone);transform:skewX(-8deg)}
+#storyScene[data-seat='1'] .speech b{left:auto;right:1.1em;border-left:none;border-right:.35em solid var(--tone)}
+#storyScene .speech p{font-weight:720;line-height:1.45;letter-spacing:-.04em;word-break:keep-all;text-wrap:pretty}
+#storyScene.loud .speech p{font-weight:900;font-size:1.16em;line-height:1.35}
+#storyScene .rest{visibility:hidden}
+#storyScene .more{position:absolute;right:1.1em;bottom:.8em;border:.36em solid transparent;border-top-color:#fff;border-bottom:0;opacity:0}
+#storyScene.ready .more{opacity:1;animation:story-more .8s infinite alternate}
+#skipScene{position:absolute;z-index:3;top:12px;right:12px;height:38px;padding:0 12px 0 15px;font-size:13px;background:#0d0a1cc9;border:1px solid #ffffff38}
+#storyScene.opening #skipScene{top:calc(9cqh + 10px)}
+.clash{position:absolute;inset:0;z-index:7;pointer-events:none;background:#fff;animation:story-clash .42s ease-out forwards}
+@keyframes story-step{from{transform:translateX(-4%) scale(.94)}}
+@keyframes story-roar{0%{transform:scale(1.26)}20%{transform:translate(2.4%,1%) scale(1.15)}40%{transform:translate(-2%,0) scale(1.14)}60%{transform:translate(1.4%,.6%) scale(1.13)}80%{transform:translate(-.8%,0) scale(1.12)}}
+@keyframes story-more{to{transform:translateY(.3em)}}
+@keyframes story-clash{to{opacity:0}}
+/* Upright phones: the faces stand on the words instead of behind them. */
+@container (max-aspect-ratio:1/1){
+  #storyScene .bust{bottom:24cqh;height:min(50cqh,82cqw)}
+  #storyScene .speech{min-height:24cqh;font-size:clamp(16px,4.7cqw,27px)}
+}
+@media(prefers-reduced-motion:reduce){#storyScene :is(.bust,.more){animation:none!important;transition:none}}
